@@ -2,10 +2,14 @@ import { defineConfig, devices } from '@playwright/test';
 import { TONE_G2, fakeMicArgs } from './e2e/audio';
 
 const PORT = 4173;
-// An explicit IPv4 address: "localhost" may resolve to ::1 first, which the
-// preview server does not listen on, and Playwright then waits for minutes.
-const HOST = '127.0.0.1';
-const BASE_URL = `http://${HOST}:${PORT}/singing-made-easy/`;
+// The IPv6 loopback, explicitly. Before starting the server, Playwright checks
+// whether the port is already in use; that check must be refused at once.
+// - "localhost" may resolve to an address the server does not listen on.
+// - WSL in mirrored networking mode forwards 127.0.0.1 to Windows, which drops
+//   connections to closed ports: the check then hangs for over two minutes.
+// ::1 avoids both and counts as a secure context for microphone access.
+const HOST = '::1';
+const BASE_URL = `http://[${HOST}]:${PORT}/singing-made-easy/`;
 const CI = !!process.env.CI;
 
 export default defineConfig({
