@@ -55,6 +55,26 @@ test('scores each note of the pattern and records the attempt', async ({ page })
   await expect(tile(page, 43)).toHaveAttribute('data-level', 'new');
 });
 
+test('changing the voice moves the pattern to its lowest start', async ({ page }) => {
+  await page.locator('#root-up').click();
+  await page.locator('#root-up').click();
+  await expect(page.locator('#root-name')).toHaveText('La2');
+  await page.locator('#voice').selectOption('baritone');
+  await expect(page.locator('#root-name')).toHaveText('Si2');
+});
+
+test("switching tabs hides the other exercise's result", async ({ page }) => {
+  await page.locator('#tab-hold').click();
+  await page.locator('#start').click();
+  await expect(page.locator('#result')).toBeVisible({ timeout: 15_000 });
+
+  await page.locator('#tab-vocalise').click();
+  await expect(page.locator('#result')).toBeHidden();
+  await expect(page.locator('#vocalise-result')).toBeHidden();
+  await page.locator('#tab-hold').click();
+  await expect(page.locator('#result')).toBeHidden();
+});
+
 test('stopping while the pattern plays records nothing', async ({ page }) => {
   await page.locator('#start').click();
   await expect(page.locator('#start')).toHaveText('Arrêter');
