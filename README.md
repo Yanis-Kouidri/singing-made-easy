@@ -13,8 +13,9 @@ A web app to learn to sing in tune. It plays a note, listens to your voice throu
 - **Voice types** (bass to soprano) and a **range test** to practise within a comfortable range.
 - **Low-to-high progression**, manual note selection or a random note.
 - **Adjustable tolerance** (±50, ±25 or ±10 cents) and hold duration.
+- **Progress map**: every note of your range is coloured by level (mastered, learning, difficult, not practised yet), based on your recent attempts, with details per note: accuracy, time to find the note and whether you tend to be sharp or flat.
 
-Everything runs in the browser: no audio is recorded or sent over the Internet.
+Everything runs in the browser: no audio is recorded or sent over the Internet, and your progress is only stored locally, in your browser.
 
 ## Tips
 

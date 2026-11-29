@@ -10,9 +10,14 @@ export class HoldExercise {
   voicedTime = 0;
   /** Longest uninterrupted time within tolerance. */
   bestStreak = 0;
+  /** Seconds since singing started, silences included. */
+  elapsed = 0;
+  /** Seconds until the first in-tune reading, or null if never in tune. */
+  timeToPitch: number | null = null;
 
   private streak = 0;
   private absCentsSum = 0;
+  private signedCentsSum = 0;
   private samples = 0;
 
   readonly toleranceCents: number;
@@ -29,6 +34,7 @@ export class HoldExercise {
    */
   update(dt: number, cents: number | null): void {
     if (this.done) return;
+    this.elapsed += dt;
     if (cents === null) {
       this.streak = 0;
       return;
@@ -36,9 +42,11 @@ export class HoldExercise {
 
     this.voicedTime += dt;
     this.absCentsSum += Math.abs(cents);
+    this.signedCentsSum += cents;
     this.samples++;
 
     if (Math.abs(cents) <= this.toleranceCents) {
+      this.timeToPitch ??= this.elapsed;
       this.inTuneTime = Math.min(this.goalSeconds, this.inTuneTime + dt);
       this.streak += dt;
       this.bestStreak = Math.max(this.bestStreak, this.streak);
@@ -63,5 +71,10 @@ export class HoldExercise {
   /** Mean absolute deviation in cents. */
   get meanDeviation(): number {
     return this.samples > 0 ? this.absCentsSum / this.samples : 0;
+  }
+
+  /** Mean signed deviation in cents: positive = tends to be sharp. */
+  get meanSignedDeviation(): number {
+    return this.samples > 0 ? this.signedCentsSum / this.samples : 0;
   }
 }

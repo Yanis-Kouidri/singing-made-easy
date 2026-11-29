@@ -17,8 +17,9 @@
 - GitHub Pages serves the app under `/singing-made-easy/`: `vite.config.ts` sets
   this base for `build` and `preview` only.
 - The microphone only works in a secure context (HTTPS or `localhost`).
-- Settings persist in users' `localStorage`: renaming a stored value needs a
-  migration in `loadSettings()`.
+- Settings and practice history persist in users' `localStorage`: renaming a stored
+  value needs a migration (`loadSettings()`); changing the history's shape needs a
+  `PROGRESS_VERSION` bump and a migration in `parseProgress()`.
 - If the dev server behaves unlike the source after many edits, restart it.
 
 ## Verifying changes

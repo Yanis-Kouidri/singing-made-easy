@@ -3,6 +3,15 @@ import { HoldExercise } from './exercise';
 import { PitchGraph } from './graph';
 import { centsFromTarget, freqToMidi, midiToFreq, noteName } from './music';
 import { PitchTracker } from './pitch';
+import {
+  addAttempt,
+  attemptFromExercise,
+  loadProgress,
+  noteStats,
+  saveProgress,
+  type Outcome,
+} from './progress';
+import { renderNoteDetails, renderNoteMap } from './progressView';
 import { playNote } from './tone';
 import { versionInfo } from './version';
 import {
@@ -45,6 +54,9 @@ const ui = {
   statStreak: $('stat-streak'),
   retry: $<HTMLButtonElement>('retry'),
   next: $<HTMLButtonElement>('next'),
+  noteMap: $('note-map'),
+  noteDetails: $('note-details'),
+  practiseNote: $<HTMLButtonElement>('practise-note'),
   version: $<HTMLAnchorElement>('version'),
 };
 
@@ -102,6 +114,12 @@ let exercise: HoldExercise | null = null;
 let referencePlaying = false;
 let lastFrame = 0;
 
+let progress = loadProgress();
+/** Note shown in the progress details; follows the target until a tile is clicked. */
+let selectedMidi: number | null = null;
+/** Shorter attempts are ignored when abandoned (e.g. a misclick). */
+const MIN_VOICED_SECONDS_TO_RECORD = 0.5;
+
 /** Range test: readings in progress and the low note found. */
 const TEST_SAMPLES = 90; // ≈ 1.5 s of voice at 60 frames/s
 let testSamples: number[] = [];
@@ -154,14 +172,23 @@ async function startExercise(): Promise<void> {
 }
 
 function stopAll(): void {
+  if (mode === 'singing' && exercise && exercise.voicedTime >= MIN_VOICED_SECONDS_TO_RECORD) {
+    recordAttempt(exercise, 'abandoned');
+  }
   exercise = null;
   setMode('idle');
   setHint('Arrêté. Clique sur « Commencer » quand tu es prêt.');
 }
 
+function recordAttempt(ex: HoldExercise, outcome: Outcome): void {
+  progress = addAttempt(progress, attemptFromExercise(ex, settings.targetMidi, outcome));
+  saveProgress(progress);
+}
+
 /** Changes the note to sing, always within the selected voice range. */
 function setTarget(midi: number): void {
   settings.targetMidi = clampToRange(rangeFor(settings), midi);
+  selectedMidi = null; // the details follow the new target
   saveSettings();
   render();
 }
@@ -254,7 +281,10 @@ function loop(now: number): void {
 
   if (mode === 'singing' && listening && exercise) {
     exercise.update(dt, cents);
-    if (exercise.done) setMode('done');
+    if (exercise.done) {
+      recordAttempt(exercise, 'success');
+      setMode('done');
+    }
   }
 
   graph.push(t, listening ? cents : null);
@@ -319,6 +349,21 @@ function render(): void {
     ui.statDeviation.textContent = `${Math.round(exercise.meanDeviation)} cents`;
     ui.statStreak.textContent = `${formatNumber(exercise.bestStreak)} s`;
   }
+
+  renderProgress(range, busy);
+}
+
+function renderProgress(range: Range, busy: boolean): void {
+  if (selectedMidi !== null && (selectedMidi < range.low || selectedMidi > range.high)) selectedMidi = null;
+  const shown = selectedMidi ?? settings.targetMidi;
+
+  const notes = [];
+  for (let midi = range.low; midi <= range.high; midi++) notes.push(noteStats(progress, midi));
+  renderNoteMap(ui.noteMap, notes, settings.targetMidi, shown);
+  renderNoteDetails(ui.noteDetails, noteStats(progress, shown), (n) => formatNumber(n));
+
+  ui.practiseNote.hidden = shown === settings.targetMidi;
+  ui.practiseNote.disabled = busy;
 }
 
 function renderLive(freq: number | null, cents: number | null, levelDb: number): void {
@@ -405,6 +450,18 @@ ui.retry.addEventListener('click', () => void startExercise());
 ui.next.addEventListener('click', () => {
   setTarget(nextNoteUp());
   void startExercise();
+});
+
+ui.noteMap.addEventListener('click', (event) => {
+  const tile = (event.target as HTMLElement).closest<HTMLElement>('.note-tile');
+  if (!tile) return;
+  selectedMidi = Number(tile.dataset.midi);
+  render();
+});
+ui.practiseNote.addEventListener('click', () => {
+  if (selectedMidi === null) return;
+  setTarget(selectedMidi);
+  void playReference();
 });
 
 const version = versionInfo(__APP_VERSION__, __COMMIT_SHA__);

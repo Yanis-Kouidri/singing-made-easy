@@ -371,6 +371,116 @@ select {
   gap: 6px;
 }
 
+.progress-card {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}
+
+.progress-card > * {
+  justify-self: stretch;
+}
+
+.progress-card > .btn {
+  justify-self: start;
+}
+
+.progress-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px 16px;
+}
+
+.progress-head h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.legend li::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+  background: var(--level-color);
+  vertical-align: -1px;
+}
+
+[data-level='mastered'] {
+  --level-color: var(--good);
+}
+
+[data-level='learning'] {
+  --level-color: var(--off);
+}
+
+[data-level='difficult'] {
+  --level-color: var(--danger);
+}
+
+[data-level='new'] {
+  --level-color: var(--grid);
+}
+
+.note-map {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  gap: 6px;
+}
+
+.note-tile {
+  padding: 10px 4px 8px;
+  border: 1px solid var(--border);
+  border-bottom: 5px solid var(--level-color);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--level-color) 16%, var(--surface));
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.note-tile[data-level='new'] {
+  background: var(--surface);
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.note-tile.is-target {
+  border-color: var(--text);
+  border-bottom-color: var(--level-color);
+}
+
+.note-tile[aria-pressed='true'] {
+  outline: 3px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.note-details-title {
+  margin: 0 0 10px;
+}
+
+.note-details .stats {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.note-details .stats dd {
+  font-size: 1.05rem;
+}
+
 .app-footer {
   text-align: center;
   font-size: 0.8rem;

@@ -66,6 +66,23 @@ describe('HoldExercise', () => {
     expect({ ...ex }).toEqual(snapshot);
   });
 
+  it('measures the time to first reach the note, silences included', () => {
+    const ex = new HoldExercise(TOLERANCE, 10);
+    sing(ex, null, 0.5);
+    sing(ex, 150, 0.7);
+    expect(ex.timeToPitch).toBeNull();
+    sing(ex, 10, 1);
+    expect(ex.timeToPitch).toBeCloseTo(1.3);
+  });
+
+  it('reports the signed tendency', () => {
+    const ex = new HoldExercise(TOLERANCE, 10);
+    sing(ex, -30, 1);
+    sing(ex, -10, 1);
+    expect(ex.meanSignedDeviation).toBeCloseTo(-20);
+    expect(ex.meanDeviation).toBeCloseTo(20);
+  });
+
   it('reports zero accuracy before any singing', () => {
     const ex = new HoldExercise(TOLERANCE, GOAL);
     expect(ex.accuracy).toBe(0);
