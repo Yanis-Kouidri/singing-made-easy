@@ -371,6 +371,71 @@ select {
   gap: 6px;
 }
 
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  justify-self: start;
+}
+
+.tab {
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.tab[aria-selected='true'] {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+
+.vocalise-settings {
+  display: grid;
+  gap: 18px;
+}
+
+.vocalise-settings .note-display {
+  min-width: 200px;
+}
+
+.vocalise-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note-chip {
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  background: color-mix(in srgb, var(--chip-color) 16%, var(--surface));
+  border-bottom: 3px solid var(--chip-color);
+}
+
+.note-chip.good {
+  --chip-color: var(--good);
+}
+
+.note-chip.off {
+  --chip-color: var(--off);
+}
+
+.progress-subtitle {
+  margin: -8px 0 0;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
 .progress-card {
   display: grid;
   gap: 16px;

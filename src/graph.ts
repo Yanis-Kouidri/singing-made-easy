@@ -1,24 +1,41 @@
-import { noteName } from './music';
+import { noteName, octaveOf } from './music';
+
+/** A note the singer should hold between `start` and `end` (seconds). */
+export interface TargetNote {
+  start: number;
+  end: number;
+  midi: number;
+}
 
 interface Point {
   t: number;
-  cents: number | null;
+  /** Sung pitch as a (fractional) MIDI number, or null for silence. */
+  midi: number | null;
+  inTune: boolean;
 }
 
-/** Length of the visible history, in seconds. */
-const WINDOW_SECONDS = 6;
-/** Vertical span: ±3 semitones around the target. */
-const RANGE_CENTS = 300;
+export interface GraphView {
+  /** Seconds of time shown across the chart. */
+  windowSeconds: number;
+  /** Seconds of upcoming targets shown to the right of "now". */
+  lookAhead: number;
+}
+
+/** Semitones shown above and below the target notes. */
+const MARGIN_SEMITONES = 3;
+const LABEL_WIDTH = 52;
 
 /**
- * Scrolling chart: the target is the middle line and the voice is a
- * curve moving right to left. The singer can see at a glance whether
- * they are above or below, and which way to correct.
+ * Scrolling chart of the voice against the target notes, drawn as steps
+ * with their tolerance band. With a look-ahead, upcoming notes appear to
+ * the right of a "now" line, like a piano roll.
  */
 export class PitchGraph {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private points: Point[] = [];
+  private targets: TargetNote[] = [];
+  private view: GraphView = { windowSeconds: 6, lookAhead: 0 };
   private colors = readColors();
 
   constructor(canvas: HTMLCanvasElement) {
@@ -31,9 +48,17 @@ export class PitchGraph {
     this.resize();
   }
 
-  push(t: number, cents: number | null): void {
-    this.points.push({ t, cents });
-    const cutoff = t - WINDOW_SECONDS - 0.5;
+  setView(view: GraphView): void {
+    this.view = view;
+  }
+
+  setTargets(targets: TargetNote[]): void {
+    this.targets = targets;
+  }
+
+  push(t: number, midi: number | null, inTune: boolean): void {
+    this.points.push({ t, midi, inTune });
+    const cutoff = t - this.view.windowSeconds - 0.5;
     while (this.points.length && this.points[0].t < cutoff) this.points.shift();
   }
 
@@ -41,36 +66,69 @@ export class PitchGraph {
     this.points = [];
   }
 
-  draw(now: number, targetMidi: number, toleranceCents: number): void {
+  draw(now: number, toleranceCents: number): void {
     const { ctx, colors } = this;
+    const { windowSeconds, lookAhead } = this.view;
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
-    const labelWidth = 52;
-    const plotW = w - labelWidth;
-    const y = (cents: number) => h / 2 - (cents / RANGE_CENTS) * (h / 2 - 8);
-    const x = (t: number) => labelWidth + plotW - ((now - t) / WINDOW_SECONDS) * plotW;
-
+    const plotW = w - LABEL_WIDTH;
     ctx.clearRect(0, 0, w, h);
+    if (this.targets.length === 0) return;
 
-    // Tolerance band.
-    ctx.fillStyle = colors.band;
-    ctx.fillRect(labelWidth, y(toleranceCents), plotW, y(-toleranceCents) - y(toleranceCents));
+    // Vertical scale: every target note plus a margin.
+    const midis = this.targets.map((n) => n.midi);
+    const low = Math.min(...midis) - MARGIN_SEMITONES;
+    const high = Math.max(...midis) + MARGIN_SEMITONES;
+    const y = (midi: number) => 8 + ((high - midi) / (high - low)) * (h - 16);
+    const clampMidi = (midi: number) => Math.max(low, Math.min(high, midi));
+
+    const nowX = LABEL_WIDTH + plotW * (1 - lookAhead / windowSeconds);
+    const x = (t: number) => nowX - ((now - t) / windowSeconds) * plotW;
+    const visible = (n: TargetNote) => x(n.end) >= LABEL_WIDTH && x(n.start) <= w;
+    const shown = this.targets.filter(visible);
+    const targetMidis = new Set(shown.map((n) => n.midi));
 
     // One line per semitone, labelled with the note name.
     ctx.textBaseline = 'middle';
-    for (let st = -3; st <= 3; st++) {
-      const yy = Math.round(y(st * 100)) + 0.5;
-      const isTarget = st === 0;
-      ctx.strokeStyle = isTarget ? colors.target : colors.grid;
-      ctx.lineWidth = isTarget ? 2 : 1;
+    for (let midi = Math.ceil(low); midi <= high; midi++) {
+      const yy = Math.round(y(midi)) + 0.5;
+      const isTarget = targetMidis.has(midi);
+      ctx.strokeStyle = colors.grid;
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(labelWidth, yy);
+      ctx.moveTo(LABEL_WIDTH, yy);
       ctx.lineTo(w, yy);
       ctx.stroke();
 
       ctx.fillStyle = isTarget ? colors.target : colors.muted;
       ctx.font = `${isTarget ? 600 : 400} 12px system-ui, sans-serif`;
-      ctx.fillText(noteName(targetMidi + st).solfege, 6, yy);
+      ctx.fillText(`${noteName(midi).solfege}${octaveOf(midi)}`, 6, yy);
+    }
+
+    // Target steps: tolerance band and centre line.
+    const band = toleranceCents / 100;
+    for (const n of shown) {
+      const x0 = Math.max(LABEL_WIDTH, x(n.start));
+      const x1 = Math.min(w, x(n.end));
+      ctx.fillStyle = colors.band;
+      ctx.fillRect(x0, y(n.midi + band), x1 - x0, y(n.midi - band) - y(n.midi + band));
+      ctx.strokeStyle = colors.target;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x0, y(n.midi));
+      ctx.lineTo(x1, y(n.midi));
+      ctx.stroke();
+    }
+
+    if (lookAhead > 0) {
+      ctx.strokeStyle = colors.muted;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(nowX, 0);
+      ctx.lineTo(nowX, h);
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
 
     // Voice curve, broken during silences.
@@ -79,24 +137,22 @@ export class PitchGraph {
     ctx.lineJoin = 'round';
     let prev: Point | null = null;
     for (const p of this.points) {
-      if (p.cents === null || prev === null || prev.cents === null) {
-        prev = p;
-        continue;
+      if (p.midi !== null && prev !== null && prev.midi !== null) {
+        ctx.strokeStyle = p.inTune ? colors.good : colors.off;
+        ctx.beginPath();
+        ctx.moveTo(x(prev.t), y(clampMidi(prev.midi)));
+        ctx.lineTo(x(p.t), y(clampMidi(p.midi)));
+        ctx.stroke();
       }
-      ctx.strokeStyle = Math.abs(p.cents) <= toleranceCents ? colors.good : colors.off;
-      ctx.beginPath();
-      ctx.moveTo(x(prev.t), y(clamp(prev.cents)));
-      ctx.lineTo(x(p.t), y(clamp(p.cents)));
-      ctx.stroke();
       prev = p;
     }
 
     // "Where I am now" dot.
     const last = this.points.at(-1);
-    if (last && last.cents !== null && now - last.t < 0.2) {
-      ctx.fillStyle = Math.abs(last.cents) <= toleranceCents ? colors.good : colors.off;
+    if (last && last.midi !== null && now - last.t < 0.2) {
+      ctx.fillStyle = last.inTune ? colors.good : colors.off;
       ctx.beginPath();
-      ctx.arc(x(last.t), y(clamp(last.cents)), 6, 0, Math.PI * 2);
+      ctx.arc(x(last.t), y(clampMidi(last.midi)), 6, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -107,10 +163,6 @@ export class PitchGraph {
     this.canvas.height = Math.round(this.canvas.clientHeight * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
-}
-
-function clamp(cents: number): number {
-  return Math.max(-RANGE_CENTS, Math.min(RANGE_CENTS, cents));
 }
 
 function readColors() {

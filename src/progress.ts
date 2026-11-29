@@ -151,20 +151,27 @@ export function noteStats(progress: Progress, midi: number): NoteStats {
 }
 
 function levelOf(recent: Attempt[]): Level {
-  if (recent.length === 0) return 'new';
-  const score = mean(recent.map(attemptScore))!;
-  if (score >= 0.75 && recent.length >= MIN_ATTEMPTS_FOR_MASTERY) return 'mastered';
+  return levelFromScores(recent.map((a) => (a.outcome === 'abandoned' ? 0 : withToleranceBonus(a.accuracy, a.tolerance))));
+}
+
+/**
+ * Level from the scores (0–1) of the latest attempts. Shared by every
+ * exercise so that "mastered" means the same thing everywhere.
+ */
+export function levelFromScores(scores: number[]): Level {
+  if (scores.length === 0) return 'new';
+  const score = mean(scores)!;
+  if (score >= 0.75 && scores.length >= MIN_ATTEMPTS_FOR_MASTERY) return 'mastered';
   if (score >= 0.45) return 'learning';
   return 'difficult';
 }
 
-/** 0–1. Abandoning scores 0; a tighter tolerance earns a bonus. */
-function attemptScore(a: Attempt): number {
-  if (a.outcome === 'abandoned') return 0;
-  const bonus = a.tolerance <= 10 ? 1.3 : a.tolerance <= 25 ? 1.15 : 1;
-  return Math.min(1, a.accuracy * bonus);
+/** A tighter tolerance earns a bonus; the result is capped at 1. */
+export function withToleranceBonus(score: number, tolerance: number): number {
+  const bonus = tolerance <= 10 ? 1.3 : tolerance <= 25 ? 1.15 : 1;
+  return Math.min(1, score * bonus);
 }
 
-function mean(values: number[]): number | null {
+export function mean(values: number[]): number | null {
   return values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
 }

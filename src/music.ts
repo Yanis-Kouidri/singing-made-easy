@@ -46,7 +46,11 @@ export function octaveOf(midi: number): number {
  */
 export function centsFromTarget(freq: number, targetMidi: number, foldOctaves: boolean): number {
   const cents = (freqToMidi(freq) - targetMidi) * 100;
-  if (!foldOctaves) return cents;
+  return foldOctaves ? foldOctave(cents) : cents;
+}
+
+/** Folds a deviation in cents into [-600, 600), ignoring whole octaves. */
+export function foldOctave(cents: number): number {
   return ((((cents + 600) % 1200) + 1200) % 1200) - 600;
 }
 

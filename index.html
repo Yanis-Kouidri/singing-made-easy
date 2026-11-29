@@ -10,8 +10,13 @@
     <main class="app">
       <header>
         <h1>Singing Made Easy</h1>
-        <p class="subtitle">Exercice : tenir une note</p>
+        <p class="subtitle">Exercices pour chanter juste</p>
       </header>
+
+      <div class="tabs" role="tablist" aria-label="Exercice">
+        <button id="tab-hold" class="tab" role="tab" aria-selected="true">Tenir une note</button>
+        <button id="tab-vocalise" class="tab" role="tab" aria-selected="false">Vocalise</button>
+      </div>
 
       <section class="card settings">
         <div class="voice-row">
@@ -26,7 +31,25 @@
         </div>
         <button id="range-test" class="link-btn">🎤 Je ne sais pas : faire le test de ma tessiture</button>
 
-        <div class="target">
+        <div id="vocalise-settings" class="vocalise-settings" hidden>
+          <label class="field">
+            <span class="label">Motif</span>
+            <select id="pattern"></select>
+          </label>
+          <div class="target">
+            <span class="label">Note de départ</span>
+            <div class="note-picker">
+              <button id="root-down" class="icon-btn" aria-label="Départ plus grave">−</button>
+              <div class="note-display">
+                <span id="root-name" class="note-name">Do</span>
+                <span id="pattern-notes" class="note-detail"></span>
+              </div>
+              <button id="root-up" class="icon-btn" aria-label="Départ plus aigu">+</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="hold-settings" class="target">
           <span class="label">Note à chanter</span>
           <div class="note-picker">
             <button id="note-down" class="icon-btn" aria-label="Note plus grave">−</button>
@@ -47,7 +70,11 @@
               <option value="10">Avancé (±10 cents)</option>
             </select>
           </label>
-          <label class="field">
+          <label id="tempo-field" class="field" hidden>
+            <span class="label">Tempo</span>
+            <select id="tempo"></select>
+          </label>
+          <label id="goal-field" class="field">
             <span class="label">Durée à tenir</span>
             <select id="goal">
               <option value="3">3 secondes</option>
@@ -99,6 +126,15 @@
             <button id="next" class="btn primary">Note suivante</button>
           </div>
         </div>
+
+        <div id="vocalise-result" class="result" hidden>
+          <p id="vocalise-result-title" class="result-title"></p>
+          <ol id="vocalise-notes" class="vocalise-notes"></ol>
+          <div class="actions">
+            <button id="vocalise-retry" class="btn secondary">Recommencer</button>
+            <button id="vocalise-next" class="btn primary">Motif suivant</button>
+          </div>
+        </div>
       </section>
 
       <section class="card progress-card" aria-labelledby="progress-title">
@@ -111,6 +147,7 @@
             <li data-level="new">Pas encore travaillée</li>
           </ul>
         </div>
+        <p id="progress-subtitle" class="progress-subtitle"></p>
         <div id="note-map" class="note-map" role="group" aria-label="Notes de ta tessiture"></div>
         <div id="note-details" class="note-details" aria-live="polite"></div>
         <button id="practise-note" class="btn secondary" hidden>Travailler cette note</button>

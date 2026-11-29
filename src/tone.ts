@@ -1,13 +1,60 @@
+/** Something scheduled on the audio clock that can be cut short. */
+export interface Playback {
+  stop(): void;
+}
+
 /**
  * Plays a reference note with a soft timbre (filtered triangle wave),
  * more pleasant and easier to imitate than a pure sine wave.
  * The promise resolves when the note has finished.
  */
 export function playNote(ctx: AudioContext, freq: number, duration = 1.6): Promise<void> {
-  const now = ctx.currentTime;
+  const osc = scheduleNote(ctx, freq, ctx.currentTime, duration, 0.35);
+  return new Promise((resolve) => {
+    osc.onended = () => resolve();
+  });
+}
+
+/**
+ * Plays notes back to back, each lasting `noteDuration` seconds, starting
+ * at `startAt` on the audio clock.
+ */
+export function playSequence(
+  ctx: AudioContext,
+  freqs: number[],
+  noteDuration: number,
+  startAt = ctx.currentTime,
+): Playback {
+  return stopAll(freqs.map((freq, i) => scheduleNote(ctx, freq, startAt + i * noteDuration, noteDuration, 0.08)));
+}
+
+/** Short, soft clicks to count the singer in, one per `times` entry (audio clock). */
+export function playTicks(ctx: AudioContext, times: number[]): Playback {
+  return stopAll(
+    times.map((t) => {
+      const osc = ctx.createOscillator();
+      osc.frequency.value = 1500;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.15, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.06);
+      return osc;
+    }),
+  );
+}
+
+function scheduleNote(
+  ctx: AudioContext,
+  freq: number,
+  start: number,
+  duration: number,
+  release: number,
+): OscillatorNode {
   const attack = 0.03;
-  const release = 0.35;
-  const end = now + duration;
+  const end = start + duration;
+  const level = 0.35;
 
   const osc = ctx.createOscillator();
   osc.type = 'triangle';
@@ -18,16 +65,27 @@ export function playNote(ctx: AudioContext, freq: number, duration = 1.6): Promi
   filter.frequency.value = Math.min(4000, freq * 6);
 
   const gain = ctx.createGain();
-  gain.gain.setValueAtTime(0, now);
-  gain.gain.linearRampToValueAtTime(0.35, now + attack);
-  gain.gain.setValueAtTime(0.35, end - release);
+  gain.gain.setValueAtTime(0, start);
+  gain.gain.linearRampToValueAtTime(level, start + attack);
+  gain.gain.setValueAtTime(level, end - release);
   gain.gain.linearRampToValueAtTime(0, end);
 
   osc.connect(filter).connect(gain).connect(ctx.destination);
-  osc.start(now);
+  osc.start(start);
   osc.stop(end + 0.05);
+  return osc;
+}
 
-  return new Promise((resolve) => {
-    osc.onended = () => resolve();
-  });
+function stopAll(oscillators: OscillatorNode[]): Playback {
+  return {
+    stop() {
+      for (const osc of oscillators) {
+        try {
+          osc.stop();
+        } catch {
+          // Already stopped.
+        }
+      }
+    },
+  };
 }
