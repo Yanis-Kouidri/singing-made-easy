@@ -46,9 +46,11 @@ test('"Autre note" picks another note', async ({ page }) => {
 });
 
 test('holding the target note completes the exercise', async ({ page }) => {
+  const result = page.locator('#result');
+  await expect(result).toBeHidden();
   await page.locator('#start').click();
-  await expect(page.locator('#result')).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator('#hint')).toContainText('Bravo');
+  await expect(page.locator('#hint')).toContainText('Bravo', { timeout: 15_000 });
+  await expect(result).toBeVisible();
   await expect(page.locator('#stat-accuracy')).toHaveText(/\d+ %/);
 
   const next = page.locator('#next');

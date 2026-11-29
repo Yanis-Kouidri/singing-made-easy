@@ -37,6 +37,11 @@
   box-sizing: border-box;
 }
 
+/* Author `display` rules would otherwise override the hidden attribute. */
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   background: var(--bg);
