@@ -47,6 +47,10 @@ export interface ExerciseController {
   readonly muted: boolean;
   /** The note the singer is compared with right now. */
   target(): number;
+  /** Called with each sung frequency before the frame is built, e.g. to follow the voice. */
+  follow?(freq: number | null): void;
+  /** Cents counted as in tune; defaults to the tolerance setting. */
+  tolerance?(): number;
   canPlayReference(): boolean;
   /** Plays the reference sound; resolves when it has finished. */
   reference(audio: AudioContext): Promise<void>;

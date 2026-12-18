@@ -3,7 +3,8 @@ import { VOICE_TYPES, clampToRange, type Range } from './voices';
 
 /** User settings, persisted in the browser's localStorage. */
 
-export type Exercise = 'hold' | 'vocalise';
+export type Exercise = 'hold' | 'vocalise' | 'free';
+const EXERCISES: readonly Exercise[] = ['hold', 'vocalise', 'free'];
 
 export interface Settings {
   exercise: Exercise;
@@ -45,7 +46,7 @@ export function loadSettings(): Settings {
   }
   s.voice = LEGACY_VOICE_IDS[s.voice] ?? s.voice;
   if (s.voice !== CUSTOM && !VOICE_TYPES.some((v) => v.id === s.voice)) s.voice = defaults.voice;
-  if (s.exercise !== 'hold' && s.exercise !== 'vocalise') s.exercise = defaults.exercise;
+  if (!EXERCISES.includes(s.exercise)) s.exercise = defaults.exercise;
   s.patternId = patternById(s.patternId).id;
   if (!TEMPOS.some((t) => t.seconds === s.noteDuration)) s.noteDuration = defaults.noteDuration;
   const r = rangeFor(s);

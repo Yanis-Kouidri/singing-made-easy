@@ -19,10 +19,17 @@ export interface GraphView {
   windowSeconds: number;
   /** Seconds of upcoming targets shown to the right of "now". */
   lookAhead: number;
+  /**
+   * Fit the vertical scale to the visible voice curve instead of the
+   * targets, around `center` (MIDI) while nothing is heard.
+   */
+  followVoice?: { center: number };
 }
 
 /** Semitones shown above and below the target notes. */
 const MARGIN_SEMITONES = 3;
+/** Smallest number of semitones shown when following the voice. */
+const MIN_FOLLOW_SPAN = 8;
 const LABEL_WIDTH = 52;
 
 /**
@@ -73,12 +80,9 @@ export class PitchGraph {
     const h = this.canvas.clientHeight;
     const plotW = w - LABEL_WIDTH;
     ctx.clearRect(0, 0, w, h);
-    if (this.targets.length === 0) return;
-
-    // Vertical scale: every target note plus a margin.
-    const midis = this.targets.map((n) => n.midi);
-    const low = Math.min(...midis) - MARGIN_SEMITONES;
-    const high = Math.max(...midis) + MARGIN_SEMITONES;
+    const scale = this.verticalScale(now);
+    if (!scale) return;
+    const { low, high } = scale;
     const y = (midi: number) => 8 + ((high - midi) / (high - low)) * (h - 16);
     const clampMidi = (midi: number) => Math.max(low, Math.min(high, midi));
 
@@ -155,6 +159,27 @@ export class PitchGraph {
       ctx.arc(x(last.t), y(clampMidi(last.midi)), 6, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  /** Lowest and highest MIDI numbers shown, or null when there is nothing to show. */
+  private verticalScale(now: number): { low: number; high: number } | null {
+    const follow = this.view.followVoice;
+    if (!follow) {
+      if (this.targets.length === 0) return null;
+      const midis = this.targets.map((n) => n.midi);
+      return { low: Math.min(...midis) - MARGIN_SEMITONES, high: Math.max(...midis) + MARGIN_SEMITONES };
+    }
+    const sung = this.points
+      .filter((p) => p.midi !== null && now - p.t <= this.view.windowSeconds)
+      .map((p) => p.midi!);
+    let low = sung.length ? Math.floor(Math.min(...sung)) - 2 : follow.center;
+    let high = sung.length ? Math.ceil(Math.max(...sung)) + 2 : follow.center;
+    const missing = MIN_FOLLOW_SPAN - (high - low);
+    if (missing > 0) {
+      low -= Math.floor(missing / 2);
+      high += Math.ceil(missing / 2);
+    }
+    return { low, high };
   }
 
   private resize(): void {

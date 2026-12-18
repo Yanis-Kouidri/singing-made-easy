@@ -1,4 +1,5 @@
 import './style.css';
+import { FreeController } from './controllers/free';
 import { HoldController } from './controllers/hold';
 import { RangeTestController } from './controllers/rangeTest';
 import type { AppContext, ExerciseController, Frame } from './controllers/types';
@@ -39,12 +40,15 @@ const ctx: AppContext = {
 const exercises: Record<Exercise, ExerciseController> = {
   hold: new HoldController(ctx),
   vocalise: new VocaliseController(ctx),
+  free: new FreeController(ctx),
 };
 const rangeTest = new RangeTestController(ctx);
 const active = () => exercises[settings.exercise];
 const isBusy = () => rangeTest.busy || active().busy;
 /** The note the singer is compared with right now. */
 const currentTarget = () => (rangeTest.busy ? settings.targetMidi : active().target());
+/** Cents counted as in tune right now. */
+const currentTolerance = () => (rangeTest.busy ? settings.tolerance : (active().tolerance?.() ?? settings.tolerance));
 
 // ---------- Audio ----------
 
@@ -104,6 +108,7 @@ function loop(now: number): void {
   const controller = active();
   // The microphone may pick up the reference: ignore it while it plays.
   const heard = referencePlaying || controller.muted ? null : freq;
+  if (!rangeTest.busy) controller.follow?.(heard);
   const target = currentTarget();
   const frame: Frame = {
     t: now / 1000,
@@ -115,9 +120,10 @@ function loop(now: number): void {
   rangeTest.onFrame(frame);
   controller.onFrame(frame);
 
-  const inTune = frame.cents !== null && Math.abs(frame.cents) <= settings.tolerance;
+  const tolerance = currentTolerance();
+  const inTune = frame.cents !== null && Math.abs(frame.cents) <= tolerance;
   graph.push(frame.t, frame.cents === null ? null : target + frame.cents / 100, inTune);
-  graph.draw(frame.t, settings.tolerance);
+  graph.draw(frame.t, tolerance);
   renderLive(frame, target, levelDb);
 
   requestAnimationFrame(loop);
@@ -126,13 +132,20 @@ function loop(now: number): void {
 // ---------- Rendering ----------
 
 function render(): void {
-  const vocalise = settings.exercise === 'vocalise';
+  const { exercise } = settings;
+  const vocalise = exercise === 'vocalise';
+  const free = exercise === 'free';
   const busy = isBusy();
 
-  ui.tabHold.setAttribute('aria-selected', String(!vocalise));
-  ui.tabVocalise.setAttribute('aria-selected', String(vocalise));
-  ui.tabHold.disabled = busy && vocalise;
-  ui.tabVocalise.disabled = busy && !vocalise;
+  const tabs: [HTMLButtonElement, Exercise][] = [
+    [ui.tabHold, 'hold'],
+    [ui.tabVocalise, 'vocalise'],
+    [ui.tabFree, 'free'],
+  ];
+  for (const [tab, id] of tabs) {
+    tab.setAttribute('aria-selected', String(id === exercise));
+    tab.disabled = busy && id !== exercise;
+  }
 
   renderVoiceOptions();
   ui.voice.value = settings.voice;
@@ -140,12 +153,20 @@ function render(): void {
   ui.tolerance.value = String(settings.tolerance);
   for (const el of [ui.voice, ui.rangeTest, ui.tolerance]) el.disabled = busy;
 
-  // Each exercise's own controls.
-  ui.holdSettings.hidden = vocalise;
-  ui.goalField.hidden = vocalise;
-  ui.otherNote.hidden = vocalise;
+  // Each exercise's own controls. Free singing keeps only the Start button.
+  const hold = exercise === 'hold';
+  ui.voiceSettings.hidden = free;
+  ui.fieldRow.hidden = free;
+  ui.freeIntro.hidden = !free;
+  ui.holdSettings.hidden = !hold;
+  ui.goalField.hidden = !hold;
+  ui.otherNote.hidden = !hold;
+  ui.listen.hidden = free;
   ui.vocaliseSettings.hidden = !vocalise;
   ui.tempoField.hidden = !vocalise;
+  ui.liveCard.classList.toggle('free', free);
+  ui.progressWrap.hidden = free;
+  ui.progressCard.hidden = free;
 
   ui.listen.textContent = vocalise ? '🔊 Écouter le motif' : '🔊 Écouter la note';
   ui.listen.disabled = referencePlaying || rangeTest.busy || !active().canPlayReference();
@@ -156,6 +177,7 @@ function render(): void {
   // The active exercise shows its own result panel, if any.
   ui.result.hidden = true;
   ui.vocaliseResult.hidden = true;
+  ui.tuner.hidden = true;
   active().render(busy);
   rangeTest.render();
   syncGraph();
@@ -191,13 +213,14 @@ function renderLive(frame: Frame, target: number, levelDb: number): void {
     ui.cents.textContent = '';
     ui.cents.className = 'cents';
   } else {
-    const sung = noteName(freqToMidi(frame.freq));
+    // Free singing names the followed note, which agrees with the hint and the cents.
+    const sung = noteName(!testing && settings.exercise === 'free' ? target : freqToMidi(frame.freq));
     const rawCents = centsFromTarget(frame.freq, target, false);
     const otherOctave = !testing && Math.abs(rawCents - frame.cents) >= 600;
     ui.sungNote.textContent = `${sung.solfege} ${sung.scientific}${otherOctave ? ' (autre octave)' : ''}`;
 
     // During the range test, the distance to the target is meaningless.
-    const inTune = Math.abs(frame.cents) <= settings.tolerance;
+    const inTune = Math.abs(frame.cents) <= currentTolerance();
     ui.cents.textContent = testing ? '' : `${frame.cents > 0 ? '+' : ''}${Math.round(frame.cents)} cents`;
     ui.cents.className = `cents ${inTune ? 'good' : 'off'}`;
   }
@@ -210,6 +233,7 @@ function renderLive(frame: Frame, target: number, levelDb: number): void {
 
 ui.tabHold.addEventListener('click', () => setExercise('hold'));
 ui.tabVocalise.addEventListener('click', () => setExercise('vocalise'));
+ui.tabFree.addEventListener('click', () => setExercise('free'));
 ui.voice.addEventListener('change', () => {
   settings.voice = ui.voice.value;
   exercises.vocalise.onVoiceChange();

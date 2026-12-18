@@ -16,20 +16,23 @@
       <div class="tabs" role="tablist" aria-label="Exercice">
         <button id="tab-hold" class="tab" role="tab" aria-selected="true">Tenir une note</button>
         <button id="tab-vocalise" class="tab" role="tab" aria-selected="false">Vocalise</button>
+        <button id="tab-free" class="tab" role="tab" aria-selected="false">Chant libre</button>
       </div>
 
       <section class="card settings">
-        <div class="voice-row">
-          <label class="field">
-            <span class="label">Ta voix</span>
-            <select id="voice"></select>
-          </label>
-          <div class="field">
-            <span class="label">Zone de travail</span>
-            <span id="range-text" class="range-text">–</span>
+        <div id="voice-settings" class="settings">
+          <div class="voice-row">
+            <label class="field">
+              <span class="label">Ta voix</span>
+              <select id="voice"></select>
+            </label>
+            <div class="field">
+              <span class="label">Zone de travail</span>
+              <span id="range-text" class="range-text">–</span>
+            </div>
           </div>
+          <button id="range-test" class="link-btn">🎤 Je ne sais pas : faire le test de ma tessiture</button>
         </div>
-        <button id="range-test" class="link-btn">🎤 Je ne sais pas : faire le test de ma tessiture</button>
 
         <div id="vocalise-settings" class="vocalise-settings" hidden>
           <label class="field">
@@ -61,7 +64,11 @@
           </div>
         </div>
 
-        <div class="field-row">
+        <p id="free-intro" class="free-intro" hidden>
+          Chante librement : la page t'indique la note que tu chantes et si tu es pile dessus.
+        </p>
+
+        <div id="field-row" class="field-row">
           <label class="field">
             <span class="label">Tolérance</span>
             <select id="tolerance">
@@ -91,7 +98,7 @@
         </div>
       </section>
 
-      <section class="card live">
+      <section id="live-card" class="card live">
         <div class="feedback">
           <div id="hint" class="hint">Clique sur « Commencer » pour activer le micro.</div>
           <div class="readout">
@@ -100,10 +107,20 @@
           </div>
         </div>
 
+        <div id="tuner" class="tuner" hidden>
+          <div class="tuner-scale" aria-hidden="true">
+            <span>−50</span><span>Juste</span><span>+50</span>
+          </div>
+          <div class="tuner-track">
+            <div class="tuner-zone"></div>
+            <div id="tuner-needle" class="tuner-needle" hidden></div>
+          </div>
+        </div>
+
         <canvas id="graph" class="graph" aria-label="Courbe de ta voix par rapport à la note cible"></canvas>
 
         <div class="meters">
-          <div class="progress-wrap">
+          <div id="progress-wrap" class="progress-wrap">
             <span class="label">Progression</span>
             <div class="progress"><div id="progress-bar" class="progress-bar"></div></div>
             <span id="progress-text" class="progress-text">0,0 / 3 s</span>
@@ -137,7 +154,7 @@
         </div>
       </section>
 
-      <section class="card progress-card" aria-labelledby="progress-title">
+      <section id="progress-card" class="card progress-card" aria-labelledby="progress-title">
         <div class="progress-head">
           <h2 id="progress-title">Ma progression</h2>
           <ul class="legend">

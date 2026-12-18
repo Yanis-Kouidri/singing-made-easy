@@ -265,6 +265,65 @@ select {
   text-align: right;
 }
 
+.free-intro {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.live.free .readout {
+  align-items: center;
+}
+
+.live.free .sung-note {
+  font-size: 2.4rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.tuner {
+  display: grid;
+  gap: 4px;
+}
+
+.tuner-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tuner-track {
+  position: relative;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--grid);
+}
+
+/* ±15 cents (FREE_TOLERANCE) on a ±50 cents scale. */
+.tuner-zone {
+  position: absolute;
+  inset: 0 35%;
+  background: var(--good-soft);
+  border-left: 2px solid var(--good);
+  border-right: 2px solid var(--good);
+}
+
+.tuner-needle {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--off);
+  transition: left 0.08s linear;
+}
+
+.tuner-needle.good {
+  background: var(--good);
+}
+
 .graph {
   display: block;
   width: 100%;
