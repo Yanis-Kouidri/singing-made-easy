@@ -1,10 +1,11 @@
+import { SONGS, songById } from './songs';
 import { PATTERNS, TEMPOS, patternById, rootRange } from './vocalise';
 import { VOICE_TYPES, clampToRange, type Range } from './voices';
 
 /** User settings, persisted in the browser's localStorage. */
 
-export type Exercise = 'hold' | 'vocalise' | 'free';
-const EXERCISES: readonly Exercise[] = ['hold', 'vocalise', 'free'];
+export type Exercise = 'hold' | 'vocalise' | 'free' | 'repertoire';
+const EXERCISES: readonly Exercise[] = ['hold', 'vocalise', 'free', 'repertoire'];
 
 export interface Settings {
   exercise: Exercise;
@@ -19,6 +20,10 @@ export interface Settings {
   noteDuration: number;
   /** Starting note of the vocalise pattern. */
   vocaliseRoot: number;
+  /** Song picked in the repertoire. */
+  songId: string;
+  /** Semitones the singer moved the song away from its automatic key. */
+  songOffset: number;
 }
 
 export const CUSTOM = 'custom';
@@ -37,6 +42,8 @@ export function loadSettings(): Settings {
     patternId: PATTERNS[0].id,
     noteDuration: TEMPOS[0].seconds,
     vocaliseRoot: 0,
+    songId: SONGS[0].id,
+    songOffset: 0,
   };
   let s = defaults;
   try {
@@ -52,6 +59,8 @@ export function loadSettings(): Settings {
   const r = rangeFor(s);
   if (s.targetMidi < r.low || s.targetMidi > r.high) s.targetMidi = r.low;
   s.vocaliseRoot = clampRoot(s, s.vocaliseRoot);
+  s.songId = songById(s.songId).id;
+  if (!Number.isInteger(s.songOffset)) s.songOffset = 0;
   return s;
 }
 

@@ -54,6 +54,16 @@ export function foldOctave(cents: number): number {
   return ((((cents + 600) % 1200) + 1200) % 1200) - 600;
 }
 
+const LETTER_SEMITONES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+/** MIDI number of a note in scientific pitch notation ("C4", "F#3", "Bb2"), or null if malformed. */
+export function parseNote(name: string): number | null {
+  const m = /^([A-G])([#♯b♭]?)(-?\d)$/.exec(name);
+  if (!m) return null;
+  const accidental = m[2] === '#' || m[2] === '♯' ? 1 : m[2] === 'b' || m[2] === '♭' ? -1 : 0;
+  return (Number(m[3]) + 1) * 12 + LETTER_SEMITONES[m[1]] + accidental;
+}
+
 export function clampMidi(midi: number): number {
   return Math.min(MAX_MIDI, Math.max(MIN_MIDI, Math.round(midi)));
 }

@@ -17,6 +17,7 @@
         <button id="tab-hold" class="tab" role="tab" aria-selected="true">Tenir une note</button>
         <button id="tab-vocalise" class="tab" role="tab" aria-selected="false">Vocalise</button>
         <button id="tab-free" class="tab" role="tab" aria-selected="false">Chant libre</button>
+        <button id="tab-repertoire" class="tab" role="tab" aria-selected="false">Répertoire</button>
       </div>
 
       <section class="card settings">
@@ -49,6 +50,26 @@
               </div>
               <button id="root-up" class="icon-btn" aria-label="Départ plus aigu">+</button>
             </div>
+          </div>
+        </div>
+
+        <div id="song-settings" class="song-settings" hidden>
+          <label class="field">
+            <span class="label">Chanson</span>
+            <select id="song"></select>
+            <span id="song-source" class="note-detail"></span>
+          </label>
+          <div class="target">
+            <span class="label">Tonalité</span>
+            <div class="note-picker">
+              <button id="song-down" class="icon-btn" aria-label="Plus grave">−</button>
+              <div class="note-display">
+                <span id="song-key" class="song-key">–</span>
+                <span id="song-notes" class="note-detail"></span>
+              </div>
+              <button id="song-up" class="icon-btn" aria-label="Plus aigu">+</button>
+            </div>
+            <p id="song-warning" class="song-warning" hidden>⚠️ Certaines notes sortent de ta zone de travail.</p>
           </div>
         </div>
 
@@ -117,6 +138,8 @@
           </div>
         </div>
 
+        <p id="song-lyrics" class="song-lyrics" hidden aria-live="polite"></p>
+
         <canvas id="graph" class="graph" aria-label="Courbe de ta voix par rapport à la note cible"></canvas>
 
         <div class="meters">
@@ -141,6 +164,13 @@
           <div class="actions">
             <button id="retry" class="btn secondary">Recommencer</button>
             <button id="next" class="btn primary">Note suivante</button>
+          </div>
+        </div>
+
+        <div id="song-result" class="result" hidden>
+          <p class="result-title">Tu as chanté toute la chanson, note après note !</p>
+          <div class="actions">
+            <button id="song-retry" class="btn primary">Recommencer</button>
           </div>
         </div>
 

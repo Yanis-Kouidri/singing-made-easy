@@ -2,6 +2,7 @@ import './style.css';
 import { FreeController } from './controllers/free';
 import { HoldController } from './controllers/hold';
 import { RangeTestController } from './controllers/rangeTest';
+import { RepertoireController } from './controllers/repertoire';
 import type { AppContext, ExerciseController, Frame } from './controllers/types';
 import { VocaliseController } from './controllers/vocalise';
 import { PitchGraph } from './graph';
@@ -41,6 +42,7 @@ const exercises: Record<Exercise, ExerciseController> = {
   hold: new HoldController(ctx),
   vocalise: new VocaliseController(ctx),
   free: new FreeController(ctx),
+  repertoire: new RepertoireController(ctx),
 };
 const rangeTest = new RangeTestController(ctx);
 const active = () => exercises[settings.exercise];
@@ -141,6 +143,7 @@ function render(): void {
     [ui.tabHold, 'hold'],
     [ui.tabVocalise, 'vocalise'],
     [ui.tabFree, 'free'],
+    [ui.tabRepertoire, 'repertoire'],
   ];
   for (const [tab, id] of tabs) {
     tab.setAttribute('aria-selected', String(id === exercise));
@@ -155,6 +158,7 @@ function render(): void {
 
   // Each exercise's own controls. Free singing keeps only the Start button.
   const hold = exercise === 'hold';
+  const repertoire = exercise === 'repertoire';
   ui.voiceSettings.hidden = free;
   ui.fieldRow.hidden = free;
   ui.freeIntro.hidden = !free;
@@ -163,12 +167,14 @@ function render(): void {
   ui.otherNote.hidden = !hold;
   ui.listen.hidden = free;
   ui.vocaliseSettings.hidden = !vocalise;
+  ui.songSettings.hidden = !repertoire;
+  ui.songLyrics.hidden = !repertoire;
   ui.tempoField.hidden = !vocalise;
   ui.liveCard.classList.toggle('free', free);
   ui.progressWrap.hidden = free;
-  ui.progressCard.hidden = free;
+  ui.progressCard.hidden = free || repertoire;
 
-  ui.listen.textContent = vocalise ? '🔊 Écouter le motif' : '🔊 Écouter la note';
+  ui.listen.textContent = active().referenceLabel?.() ?? (vocalise ? '🔊 Écouter le motif' : '🔊 Écouter la note');
   ui.listen.disabled = referencePlaying || rangeTest.busy || !active().canPlayReference();
   ui.start.textContent = busy ? 'Arrêter' : 'Commencer';
   ui.start.classList.toggle('danger', busy);
@@ -177,6 +183,7 @@ function render(): void {
   // The active exercise shows its own result panel, if any.
   ui.result.hidden = true;
   ui.vocaliseResult.hidden = true;
+  ui.songResult.hidden = true;
   ui.tuner.hidden = true;
   active().render(busy);
   rangeTest.render();
@@ -234,10 +241,12 @@ function renderLive(frame: Frame, target: number, levelDb: number): void {
 ui.tabHold.addEventListener('click', () => setExercise('hold'));
 ui.tabVocalise.addEventListener('click', () => setExercise('vocalise'));
 ui.tabFree.addEventListener('click', () => setExercise('free'));
+ui.tabRepertoire.addEventListener('click', () => setExercise('repertoire'));
 ui.voice.addEventListener('change', () => {
   settings.voice = ui.voice.value;
-  exercises.vocalise.onVoiceChange();
-  exercises.hold.onVoiceChange();
+  for (const controller of Object.values(exercises)) controller.onVoiceChange();
+  saveSettings(settings);
+  render();
 });
 ui.rangeTest.addEventListener('click', () => {
   active().reset();

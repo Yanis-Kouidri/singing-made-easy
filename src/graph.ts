@@ -113,7 +113,8 @@ export class PitchGraph {
     const band = toleranceCents / 100;
     for (const n of shown) {
       const x0 = Math.max(LABEL_WIDTH, x(n.start));
-      const x1 = Math.min(w, x(n.end));
+      // A small gap keeps repeated notes apart.
+      const x1 = Math.min(w, x(n.end) - 2);
       ctx.fillStyle = colors.band;
       ctx.fillRect(x0, y(n.midi + band), x1 - x0, y(n.midi - band) - y(n.midi + band));
       ctx.strokeStyle = colors.target;

@@ -52,6 +52,8 @@ export interface ExerciseController {
   /** Cents counted as in tune; defaults to the tolerance setting. */
   tolerance?(): number;
   canPlayReference(): boolean;
+  /** Text of the "listen" button, when the exercise names its reference itself. */
+  referenceLabel?(): string;
   /** Plays the reference sound; resolves when it has finished. */
   reference(audio: AudioContext): Promise<void>;
   start(): Promise<void>;

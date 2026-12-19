@@ -10,6 +10,7 @@ A web app to learn to sing in tune. It plays a note, listens to your voice throu
 
 - **"Hold a note" exercise**: the app plays a note, you sing it and hold it within the in-tune zone for a few seconds.
 - **Vocalise exercise**: the app plays a short pattern (neighbour note, three-note steps, five-note scale, major arpeggio), counts you in, then you echo it. Each note is scored on its own, and the pattern moves up a semitone after each try. Adjustable tempo.
+- **Repertoire**: pick a public-domain song and sing it step by step. The melody scrolls by as a piano roll with the lyrics, and the app waits on each note until you sing it in tune. Songs are moved into your range automatically (keeping their key when an octave shift is enough), and you can shift them by semitones.
 - **Live feedback**: a scrolling chart of your voice against the target note, the distance in cents (100 cents = 1 semitone) and which way to correct.
 - **Voice types** (bass to soprano) and a **range test** to practise within a comfortable range.
 - **Low-to-high progression**, manual note selection or a random note.

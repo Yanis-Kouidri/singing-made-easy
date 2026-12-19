@@ -28,6 +28,18 @@ export function playSequence(
   return stopAll(freqs.map((freq, i) => scheduleNote(ctx, freq, startAt + i * noteDuration, noteDuration, 0.08)));
 }
 
+/** Plays a melody whose notes have their own lengths in seconds, starting now. */
+export function playMelody(ctx: AudioContext, notes: { freq: number; seconds: number }[]): Playback {
+  let t = ctx.currentTime + 0.05;
+  return stopAll(
+    notes.map(({ freq, seconds }) => {
+      const osc = scheduleNote(ctx, freq, t, seconds, 0.08);
+      t += seconds;
+      return osc;
+    }),
+  );
+}
+
 /** Short, soft clicks to count the singer in, one per `times` entry (audio clock). */
 export function playTicks(ctx: AudioContext, times: number[]): Playback {
   return stopAll(
