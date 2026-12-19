@@ -28,3 +28,6 @@ dist-ssr
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# Personal songs, possibly under copyright: never published
+/src/songs/local/

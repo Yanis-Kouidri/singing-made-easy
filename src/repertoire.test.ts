@@ -4,12 +4,15 @@ import {
   BEAT_SECONDS,
   HOLD_SECONDS,
   MAX_OFFSET,
+  MELISMA,
   StepRun,
   TimedRun,
   autoShift,
   clampOffset,
   describeShift,
   songNotes,
+  syllableAt,
+  syllables,
   transpose,
   type StepNote,
 } from './repertoire';
@@ -49,6 +52,7 @@ describe('song catalogue', () => {
         expect(n.beats).toBeGreaterThan(0);
         expect(n.lyric.trim()).not.toBe('');
       }
+      expect(notes[0].lyric).not.toBe(MELISMA);
     });
 
     it(`"${song.title}" can be sung by every voice type`, () => {
@@ -65,6 +69,21 @@ describe('song catalogue', () => {
     expect(notes).toHaveLength(44);
     expect(notes.slice(0, 11).map((n) => n.midi)).toEqual([60, 60, 60, 62, 64, 62, 60, 64, 62, 62, 60]);
     expect(notes.reduce((sum, n) => sum + n.beats, 0)).toBe(64); // 16 bars of 4/4
+  });
+});
+
+describe('syllables', () => {
+  const lyric = (text: string): StepNote => ({ midi: 48, beats: 1, lyric: text, line: 0 });
+  const notes = [lyric('dans'), lyric(MELISMA), lyric('l’A-'), lyric('mour.')];
+
+  it('holds a syllable over its melisma notes', () => {
+    expect(syllables(notes)).toEqual([
+      { text: 'dans', first: 0, last: 1 },
+      { text: 'l’A-', first: 2, last: 2 },
+      { text: 'mour.', first: 3, last: 3 },
+    ]);
+    expect(syllableAt(notes, 1)?.text).toBe('dans');
+    expect(syllableAt(notes, 4)).toBeNull();
   });
 });
 

@@ -8,6 +8,8 @@ import {
   clampOffset,
   describeShift,
   songNotes,
+  syllableAt,
+  syllables,
   transpose,
   type SongMode,
   type StepNote,
@@ -297,7 +299,8 @@ export class RepertoireController implements ExerciseController {
     }
     const run = this.run;
     if (this.phase !== 'singing' || !run?.current || this.ctx.referencePlaying) return;
-    const label = `« ${run.current.lyric.replace(/-$/, '')} » sur ${noteLabel(run.current.midi)}`;
+    const text = syllableAt(run.notes, run.index)?.text ?? '';
+    const label = `« ${text.replace(/-$/, '')} » sur ${noteLabel(run.current.midi)}`;
     if (frame.cents === null) setHint(`${label} : chante !`);
     else {
       const [direction, tone] = directionHint(frame.cents, this.ctx.settings.tolerance);
@@ -338,10 +341,11 @@ export class RepertoireController implements ExerciseController {
       ...Array.from({ length: t.notes[count - 1].line + 1 }, (_, line) => {
         const p = document.createElement('p');
         p.append(
-          ...this.syllables(t, line, (i) => {
-            const r = results[i];
-            if (r.reached) return { className: 'good', title: 'Juste' };
-            const title = r.meanCents === null ? 'Pas entendue' : r.meanCents > 0 ? 'Trop haut' : 'Trop bas';
+          ...this.syllables(t, line, (first, last) => {
+            const missed = results.slice(first, last + 1).find((r) => !r.reached);
+            if (!missed) return { className: 'good', title: 'Juste' };
+            const title =
+              missed.meanCents === null ? 'Pas entendue' : missed.meanCents > 0 ? 'Trop haut' : 'Trop bas';
             return { className: 'off', title };
           }),
         );
@@ -355,7 +359,9 @@ export class RepertoireController implements ExerciseController {
     this.shownIndex = index;
     const line = t.notes[Math.min(index, t.notes.length - 1)].line;
     ui.songLyrics.replaceChildren(
-      ...this.syllables(t, line, (i) => ({ className: i < index ? 'sung' : i === index ? 'current' : '' })),
+      ...this.syllables(t, line, (first, last) => ({
+        className: last < index ? 'sung' : first <= index ? 'current' : '',
+      })),
     );
   }
 
@@ -363,17 +369,17 @@ export class RepertoireController implements ExerciseController {
   private syllables(
     t: Transposition,
     line: number,
-    style: (i: number) => { className: string; title?: string },
+    style: (first: number, last: number) => { className: string; title?: string },
   ): (HTMLSpanElement | string)[] {
-    return t.notes.flatMap((note, i) => {
-      if (note.line !== line) return [];
+    return syllables(t.notes).flatMap(({ text, first, last }) => {
+      if (t.notes[first].line !== line) return [];
       const span = document.createElement('span');
-      const { className, title } = style(i);
+      const { className, title } = style(first, last);
       span.className = className;
-      if (title) span.title = `${noteLabel(note.midi)} : ${title}`;
-      span.textContent = note.lyric;
+      if (title) span.title = `${noteLabel(t.notes[first].midi)} : ${title}`;
+      span.textContent = text;
       // A syllable ending with "-" is joined to the next one: "lu-ne".
-      return note.lyric.endsWith('-') ? [span] : [span, ' '];
+      return text.endsWith('-') ? [span] : [span, ' '];
     });
   }
 }

@@ -4,14 +4,17 @@ export interface SongNote {
   note: string;
   /** Length in beats (1 = quarter note in 4/4). */
   beats: number;
-  /** Syllable sung on this note; ends with "-" when the word goes on: "lu-", "ne,". */
+  /**
+   * Syllable sung on this note; ends with "-" when the word goes on: "lu-", "ne,".
+   * "_" holds the previous syllable over this note too (a melisma).
+   */
   lyric: string;
 }
 
 export interface Song {
   id: string;
   title: string;
-  /** Composer or origin; every song must be in the public domain. */
+  /** Composer or origin. Songs in the public repository must be in the public domain. */
   source: string;
   /** The melody, one entry per line of lyrics. */
   lines: SongNote[][];

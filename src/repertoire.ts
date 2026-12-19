@@ -35,6 +35,32 @@ const ROLL_LEAD_SECONDS = 0.4;
 /** Furthest the singer may move the song away from the automatic key, in semitones. */
 export const MAX_OFFSET = 12;
 
+/** Lyric of a note that holds the previous syllable (a melisma). */
+export const MELISMA = '_';
+
+/** The notes sung on one syllable: its own note and the melisma notes after it. */
+export interface Syllable {
+  text: string;
+  first: number;
+  last: number;
+}
+
+/** The syllables of the song, in order; melisma notes belong to the syllable before them. */
+export function syllables(notes: StepNote[]): Syllable[] {
+  const result: Syllable[] = [];
+  notes.forEach((note, i) => {
+    const previous = result.at(-1);
+    if (note.lyric === MELISMA && previous) previous.last = i;
+    else result.push({ text: note.lyric, first: i, last: i });
+  });
+  return result;
+}
+
+/** The syllable sung on note `index`, or null past the end. */
+export function syllableAt(notes: StepNote[], index: number): Syllable | null {
+  return syllables(notes).find((s) => s.first <= index && index <= s.last) ?? null;
+}
+
 /** The song's notes in the key of the sheet music. Throws on a malformed note name. */
 export function songNotes(song: Song): StepNote[] {
   return song.lines.flatMap((line, i) =>
