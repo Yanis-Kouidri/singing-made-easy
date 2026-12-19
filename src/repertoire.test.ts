@@ -5,6 +5,7 @@ import {
   HOLD_SECONDS,
   MAX_OFFSET,
   StepRun,
+  TimedRun,
   autoShift,
   clampOffset,
   describeShift,
@@ -13,6 +14,7 @@ import {
   type StepNote,
 } from './repertoire';
 import { SONGS, songById } from './songs';
+import { LATE_GRACE } from './vocalise';
 import { VOICE_TYPES } from './voices';
 
 const note = (midi: number, beats = 1): StepNote => ({ midi, beats, lyric: 'la', line: 0 });
@@ -149,5 +151,62 @@ describe('StepRun', () => {
     const after = run.targets(21);
     expect(after[0]).toEqual({ start: 10, end: 21, midi: 48 });
     expect(after[1].start).toBe(21);
+  });
+});
+
+describe('TimedRun', () => {
+  const dt = 0.02;
+  const beat = 0.5;
+  /** Sings `pitch(t)` (MIDI, or null) from `from` to `to`, frame by frame. */
+  const sing = (run: TimedRun, from: number, to: number, pitch: (t: number) => number | null) => {
+    for (let t = from; t < to; t += dt) run.update(t, dt, pitch(t));
+  };
+
+  it('times each note from its length in beats', () => {
+    const run = new TimedRun([note(48), note(50, 2), note(52)], beat, 50, 10);
+    expect(run.starts).toEqual([10, 10.5, 11.5, 12]);
+    expect(run.targets()).toEqual([
+      { start: 10, end: 10.5, midi: 48 },
+      { start: 10.5, end: 11.5, midi: 50 },
+      { start: 11.5, end: 12, midi: 52 },
+    ]);
+  });
+
+  it('follows the note due now and finishes after a short grace period', () => {
+    const run = new TimedRun([note(48), note(50, 2)], beat, 50, 0);
+    run.update(-1, dt, null);
+    expect(run.index).toBe(0);
+    run.update(0.7, dt, null);
+    expect(run.current?.midi).toBe(50);
+    expect(run.progress).toBeCloseTo(0.7 / 1.5);
+    run.update(1.5, dt, null);
+    expect(run.index).toBe(2);
+    expect(run.finished).toBe(false);
+    run.update(1.5 + LATE_GRACE * beat, dt, null);
+    expect(run.finished).toBe(true);
+  });
+
+  it('judges each note on its own, ignoring octaves', () => {
+    const run = new TimedRun([note(48), note(50, 2), note(52)], beat, 50, 0);
+    // Right on the first note, an octave below on the second, a semitone flat on the third.
+    sing(run, 0, 2.2, (t) => (t < 0.5 ? 48 : t < 1.5 ? 38 : 51));
+    expect(run.finished).toBe(true);
+    expect(run.results.map((r) => r.reached)).toEqual([true, true, false]);
+    expect(run.results[2].meanCents).toBeCloseTo(-100);
+  });
+
+  it('counts a silent note as missed', () => {
+    const run = new TimedRun([note(48), note(50)], beat, 50, 0);
+    sing(run, 0, 1.3, (t) => (t < 0.5 ? 48 : null));
+    expect(run.results.map((r) => r.reached)).toEqual([true, false]);
+    expect(run.results[1].meanCents).toBeNull();
+  });
+
+  it('lets a late singer finish the previous note', () => {
+    const run = new TimedRun([note(48), note(50)], beat, 50, 0);
+    // Silent at first, then the first note sung late, past its window.
+    sing(run, 0, 0.6, (t) => (t < 0.3 ? null : 48));
+    expect(run.results[0].reached).toBe(true);
+    expect(run.results[1].meanCents).toBeNull();
   });
 });

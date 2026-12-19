@@ -1,6 +1,7 @@
 import type { TargetNote } from './graph';
-import { MAX_MIDI, MIN_MIDI, parseNote } from './music';
+import { MAX_MIDI, MIN_MIDI, foldOctave, parseNote } from './music';
 import type { Song } from './songs';
+import { ATTACK_SKIP, LATE_GRACE, REACHED_ACCURACY } from './vocalise';
 import type { Range } from './voices';
 
 /** A song note ready to sing: transposed pitch, length and syllable. */
@@ -11,6 +12,17 @@ export interface StepNote {
   /** Index of its line of lyrics. */
   line: number;
 }
+
+/** Step by step (the run waits on each note) or in rhythm (the song goes on at its tempo). */
+export type SongMode = 'step' | 'rhythm';
+export const SONG_MODES: readonly SongMode[] = ['step', 'rhythm'];
+
+/** Tempos offered in rhythm mode, in beats per minute. */
+export const SONG_TEMPOS = [
+  { bpm: 60, label: 'Lent' },
+  { bpm: 80, label: 'Modéré' },
+  { bpm: 100, label: 'Normal' },
+];
 
 /** In-tune time needed on a note before moving on to the next one. */
 export const HOLD_SECONDS = 0.3;
@@ -156,5 +168,118 @@ export class StepRun {
       cursor = end;
     });
     return result;
+  }
+}
+
+/** How one note of a song was sung in rhythm mode. */
+export interface SungNote {
+  /** Share of sung time in tune within the note's window (0–1). */
+  accuracy: number;
+  /** Mean signed deviation in cents, or null if nothing was sung. */
+  meanCents: number | null;
+  reached: boolean;
+}
+
+/**
+ * Rhythm mode: the song goes on at its tempo and each note is judged
+ * within its own time window, as in a vocalise.
+ */
+export class TimedRun {
+  readonly notes: StepNote[];
+  readonly beatSeconds: number;
+  /** When each note is due (seconds); one more entry, the end of the song. */
+  readonly starts: number[];
+  private readonly tolerance: number;
+  private now = -Infinity;
+  private readonly voiced: number[];
+  private readonly inTune: number[];
+  private readonly centsSum: number[];
+
+  constructor(notes: StepNote[], beatSeconds: number, tolerance: number, startTime: number) {
+    this.notes = notes;
+    this.beatSeconds = beatSeconds;
+    this.tolerance = tolerance;
+    this.starts = [startTime];
+    for (const n of notes) this.starts.push(this.starts.at(-1)! + n.beats * beatSeconds);
+    this.voiced = notes.map(() => 0);
+    this.inTune = notes.map(() => 0);
+    this.centsSum = notes.map(() => 0);
+  }
+
+  /**
+   * @param t seconds on the run's clock
+   * @param dt seconds since the previous reading
+   * @param midi sung pitch as a (fractional) MIDI number, or null for silence
+   */
+  update(t: number, dt: number, midi: number | null): void {
+    this.now = t;
+    if (midi === null || this.finished) return;
+    const i = this.judgedIndex(t);
+    if (i === null) return;
+    // Another octave counts, as in the other exercises.
+    const cents = foldOctave((midi - this.notes[i].midi) * 100);
+    const inTune = Math.abs(cents) <= this.tolerance;
+    // The grace period only helps late singers, not those already on the next note.
+    if (t >= this.starts[i + 1] && !inTune) return;
+    this.voiced[i] += dt;
+    this.centsSum[i] += cents * dt;
+    if (inTune) this.inTune[i] += dt;
+  }
+
+  /** Index of the note due now: 0 before the song starts, notes.length after it ends. */
+  get index(): number {
+    const k = this.lastStarted(this.now);
+    return k < 0 ? 0 : k;
+  }
+
+  get current(): StepNote | null {
+    return this.notes[this.index] ?? null;
+  }
+
+  get finished(): boolean {
+    return this.now >= this.end + LATE_GRACE * this.beatSeconds;
+  }
+
+  /** Share of the song already gone by (0–1). */
+  get progress(): number {
+    const start = this.starts[0];
+    return Math.min(1, Math.max(0, (this.now - start) / (this.end - start)));
+  }
+
+  targets(): TargetNote[] {
+    return this.notes.map((n, i) => ({ start: this.starts[i], end: this.starts[i + 1], midi: n.midi }));
+  }
+
+  get results(): SungNote[] {
+    return this.notes.map((_, i) => {
+      const accuracy = this.voiced[i] > 0 ? this.inTune[i] / this.voiced[i] : 0;
+      return {
+        accuracy,
+        meanCents: this.voiced[i] > 0 ? this.centsSum[i] / this.voiced[i] : null,
+        reached: accuracy >= REACHED_ACCURACY,
+      };
+    });
+  }
+
+  private get end(): number {
+    return this.starts[this.notes.length];
+  }
+
+  /** Index of the last note whose window has started by `t` (notes.length after the end), or -1. */
+  private lastStarted(t: number): number {
+    let k = -1;
+    while (k + 1 <= this.notes.length && this.starts[k + 1] <= t) k++;
+    return k;
+  }
+
+  /** Note judged at `t`: its window skips the attack and runs into a short grace period. */
+  private judgedIndex(t: number): number | null {
+    const k = this.lastStarted(t);
+    for (const j of [k - 1, k]) {
+      if (j < 0 || j >= this.notes.length) continue;
+      const attack = ATTACK_SKIP * Math.min(this.starts[j + 1] - this.starts[j], this.beatSeconds);
+      if (t >= this.starts[j] + attack && t < this.starts[j + 1] + LATE_GRACE * this.beatSeconds) return j;
+    }
+    return null;
   }
 }

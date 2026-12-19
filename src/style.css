@@ -498,6 +498,39 @@ select {
   font-weight: 700;
 }
 
+.check-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.95rem;
+}
+
+.check-field input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+}
+
+.song-score {
+  display: grid;
+  gap: 4px;
+  font-size: 1.1rem;
+}
+
+.song-score p {
+  margin: 0;
+}
+
+.song-score .good {
+  color: var(--good);
+}
+
+.song-score .off {
+  color: var(--off);
+  font-weight: 700;
+  text-decoration: underline dotted;
+}
+
 .vocalise-settings .note-display {
   min-width: 200px;
 }

@@ -71,6 +71,23 @@
             </div>
             <p id="song-warning" class="song-warning" hidden>⚠️ Certaines notes sortent de ta zone de travail.</p>
           </div>
+          <div class="field-row">
+            <label class="field">
+              <span class="label">Mode</span>
+              <select id="song-mode">
+                <option value="step">Pas à pas (attend chaque note)</option>
+                <option value="rhythm">En rythme</option>
+              </select>
+            </label>
+            <label id="song-tempo-field" class="field" hidden>
+              <span class="label">Tempo</span>
+              <select id="song-tempo"></select>
+            </label>
+          </div>
+          <label id="song-guide-field" class="check-field" hidden>
+            <input id="song-guide" type="checkbox" />
+            Jouer la mélodie pendant que je chante (avec un casque, sinon le micro l'entend)
+          </label>
         </div>
 
         <div id="hold-settings" class="target">
@@ -168,7 +185,8 @@
         </div>
 
         <div id="song-result" class="result" hidden>
-          <p class="result-title">Tu as chanté toute la chanson, note après note !</p>
+          <p id="song-result-title" class="result-title"></p>
+          <div id="song-score" class="song-score" aria-label="Syllabes justes et à retravailler"></div>
           <div class="actions">
             <button id="song-retry" class="btn primary">Recommencer</button>
           </div>

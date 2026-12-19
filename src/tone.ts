@@ -28,9 +28,13 @@ export function playSequence(
   return stopAll(freqs.map((freq, i) => scheduleNote(ctx, freq, startAt + i * noteDuration, noteDuration, 0.08)));
 }
 
-/** Plays a melody whose notes have their own lengths in seconds, starting now. */
-export function playMelody(ctx: AudioContext, notes: { freq: number; seconds: number }[]): Playback {
-  let t = ctx.currentTime + 0.05;
+/** Plays a melody whose notes have their own lengths in seconds, from `startAt` on the audio clock. */
+export function playMelody(
+  ctx: AudioContext,
+  notes: { freq: number; seconds: number }[],
+  startAt = ctx.currentTime + 0.05,
+): Playback {
+  let t = startAt;
   return stopAll(
     notes.map(({ freq, seconds }) => {
       const osc = scheduleNote(ctx, freq, t, seconds, 0.08);

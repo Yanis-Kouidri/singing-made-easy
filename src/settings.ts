@@ -1,3 +1,4 @@
+import { SONG_MODES, SONG_TEMPOS, type SongMode } from './repertoire';
 import { SONGS, songById } from './songs';
 import { PATTERNS, TEMPOS, patternById, rootRange } from './vocalise';
 import { VOICE_TYPES, clampToRange, type Range } from './voices';
@@ -24,6 +25,11 @@ export interface Settings {
   songId: string;
   /** Semitones the singer moved the song away from its automatic key. */
   songOffset: number;
+  songMode: SongMode;
+  /** Tempo of rhythm mode, in beats per minute. */
+  songTempo: number;
+  /** Play the melody while singing in rhythm mode. */
+  songGuide: boolean;
 }
 
 export const CUSTOM = 'custom';
@@ -44,6 +50,9 @@ export function loadSettings(): Settings {
     vocaliseRoot: 0,
     songId: SONGS[0].id,
     songOffset: 0,
+    songMode: 'step',
+    songTempo: SONG_TEMPOS[0].bpm,
+    songGuide: false,
   };
   let s = defaults;
   try {
@@ -61,6 +70,9 @@ export function loadSettings(): Settings {
   s.vocaliseRoot = clampRoot(s, s.vocaliseRoot);
   s.songId = songById(s.songId).id;
   if (!Number.isInteger(s.songOffset)) s.songOffset = 0;
+  if (!SONG_MODES.includes(s.songMode)) s.songMode = defaults.songMode;
+  if (!SONG_TEMPOS.some((t) => t.bpm === s.songTempo)) s.songTempo = defaults.songTempo;
+  s.songGuide = s.songGuide === true;
   return s;
 }
 
