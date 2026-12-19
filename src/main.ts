@@ -175,7 +175,8 @@ function render(): void {
   ui.progressCard.hidden = free || repertoire;
 
   ui.listen.textContent = active().referenceLabel?.() ?? (vocalise ? '🔊 Écouter le motif' : '🔊 Écouter la note');
-  ui.listen.disabled = referencePlaying || rangeTest.busy || !active().canPlayReference();
+  const stoppable = referencePlaying && !!active().canStopReference?.();
+  ui.listen.disabled = (referencePlaying && !stoppable) || rangeTest.busy || !active().canPlayReference();
   ui.start.textContent = busy ? 'Arrêter' : 'Commencer';
   ui.start.classList.toggle('danger', busy);
   ui.start.disabled = false;
@@ -260,7 +261,10 @@ ui.start.addEventListener('click', () => {
   if (isBusy()) stopAll();
   else void active().start();
 });
-ui.listen.addEventListener('click', () => void playReference());
+ui.listen.addEventListener('click', () => {
+  if (referencePlaying && active().canStopReference?.()) active().stopReference?.();
+  else void playReference();
+});
 ui.noteMap.addEventListener('click', (event) => {
   const tile = (event.target as HTMLElement).closest<HTMLElement>('.note-tile');
   if (tile) active().selectTile(Number(tile.dataset.midi));

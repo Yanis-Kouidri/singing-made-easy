@@ -101,7 +101,18 @@ export class RepertoireController implements ExerciseController {
     return !this.busy || (this.phase === 'singing' && !this.rhythm);
   }
 
+  canStopReference(): boolean {
+    return this.listening !== null;
+  }
+
+  stopReference(): void {
+    this.listening?.stop();
+    this.listening?.done();
+    this.listening = null;
+  }
+
   referenceLabel(): string {
+    if (this.listening) return '⏹ Arrêter l’écoute';
     return this.phase === 'singing' && !this.rhythm ? '🔊 Réentendre la note' : '🔊 Écouter la chanson';
   }
 
@@ -119,6 +130,7 @@ export class RepertoireController implements ExerciseController {
     await new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, seconds * 1000 + 100);
       this.listening = { stop: () => melody.stop(), done: () => (clearTimeout(timer), resolve()) };
+      this.ctx.render(); // The listen button becomes a stop button.
     });
     this.listening = null;
   }
@@ -179,9 +191,7 @@ export class RepertoireController implements ExerciseController {
   }
 
   private stopAll(): void {
-    this.listening?.stop();
-    this.listening?.done();
-    this.listening = null;
+    this.stopReference();
     this.timed?.playback.stop();
     this.timed = null;
     this.step = null;

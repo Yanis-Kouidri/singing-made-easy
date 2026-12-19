@@ -92,3 +92,20 @@ test('rhythm mode counts in, runs at its tempo and scores each syllable', async 
   await expect(first.nth(3)).toHaveClass('off');
   await expect(first.nth(3)).toHaveAttribute('title', 'La3 : Trop bas');
 });
+
+test('the song being listened to can be stopped', async ({ page }) => {
+  const listen = page.locator('#listen');
+  await listen.click();
+  await expect(listen).toHaveText('⏹ Arrêter l’écoute');
+  await expect(listen).toBeEnabled();
+
+  await listen.click();
+  await expect(listen).toHaveText('🔊 Écouter la chanson');
+  await expect(listen).toBeEnabled();
+
+  // Listening again starts over, and can be stopped again.
+  await listen.click();
+  await expect(listen).toHaveText('⏹ Arrêter l’écoute');
+  await listen.click();
+  await expect(listen).toHaveText('🔊 Écouter la chanson');
+});

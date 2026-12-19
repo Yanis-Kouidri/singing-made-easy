@@ -52,6 +52,10 @@ export interface ExerciseController {
   /** Cents counted as in tune; defaults to the tolerance setting. */
   tolerance?(): number;
   canPlayReference(): boolean;
+  /** The reference playing now can be cut short with the "listen" button. */
+  canStopReference?(): boolean;
+  /** Cuts the reference short; the next one starts from the beginning. */
+  stopReference?(): void;
   /** Text of the "listen" button, when the exercise names its reference itself. */
   referenceLabel?(): string;
   /** Plays the reference sound; resolves when it has finished. */
