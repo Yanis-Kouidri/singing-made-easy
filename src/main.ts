@@ -183,11 +183,12 @@ function loop(now: number): void {
   const heard = reference || controller.muted ? null : freq;
   if (!rangeTest.busy) controller.follow?.(heard);
   const target = currentTarget();
+  const ownCents = heard && !rangeTest.busy ? controller.cents?.(heard) : null;
   const frame: Frame = {
     t: now / 1000,
     dt,
     freq: heard,
-    cents: heard ? centsFromTarget(heard, target, true) : null,
+    cents: heard ? (ownCents ?? centsFromTarget(heard, target, true)) : null,
   };
 
   rangeTest.onFrame(frame);

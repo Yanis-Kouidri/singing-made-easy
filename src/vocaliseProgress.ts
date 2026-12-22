@@ -1,5 +1,5 @@
 import { RECENT_ATTEMPTS, levelFromScores, mean, withToleranceBonus, type Level, type Tendency } from './progress';
-import type { NoteResult, VocaliseRun } from './vocalise';
+import type { NoteResult, PatternRun } from './vocalise';
 
 /**
  * Vocalise history, tracked per pattern and starting note, separately
@@ -30,6 +30,8 @@ export const MAX_VOCALISE_ATTEMPTS = 5000;
 /** Below this average accuracy, a note of the pattern is flagged as weak. */
 const WEAK_NOTE_ACCURACY = 0.8;
 const TENDENCY_THRESHOLD = 15;
+/** Score of a glide whose notes were all reached but whose voice broke: never enough for mastery. */
+const BROKEN_GLIDE_SCORE = 0.7;
 
 const STORAGE_KEY = 'sme-vocalise-progress';
 
@@ -86,7 +88,7 @@ export function saveVocaliseProgress(progress: VocaliseProgress): void {
 }
 
 export function attemptFromRun(
-  run: VocaliseRun,
+  run: PatternRun,
   patternId: string,
   root: number,
   abandoned: boolean,
@@ -123,6 +125,8 @@ export interface VocaliseStats {
   recentSuccessRate: number | null;
   /** The pattern's least accurate note recently, if it needs work. */
   weakNote: WeakNote | null;
+  /** Recently, every note of a glide was reached but the voice stopped or cracked on the way. */
+  brokenGlide: boolean;
 }
 
 export function vocaliseStats(progress: VocaliseProgress, patternId: string, root: number): VocaliseStats {
@@ -136,12 +140,19 @@ export function vocaliseStats(progress: VocaliseProgress, patternId: string, roo
     level: levelFromScores(recent.map(attemptScore)),
     recentSuccessRate: mean(recent.map((a) => (a.outcome === 'success' ? 1 : 0))),
     weakNote: weakNote(recent),
+    brokenGlide: recent.some(isBrokenGlide),
   };
+}
+
+/** Reaching every note is a success, unless the voice broke in a glide. */
+function isBrokenGlide(a: VocaliseAttempt): boolean {
+  return a.outcome === 'failed' && a.notes.length > 0 && a.notes.every((n) => n.reached);
 }
 
 /** Share of the pattern's notes reached; abandoning scores 0. */
 function attemptScore(a: VocaliseAttempt): number {
   if (a.outcome === 'abandoned' || a.notes.length === 0) return 0;
+  if (isBrokenGlide(a)) return BROKEN_GLIDE_SCORE;
   return withToleranceBonus(a.notes.filter((n) => n.reached).length / a.notes.length, a.tolerance);
 }
 

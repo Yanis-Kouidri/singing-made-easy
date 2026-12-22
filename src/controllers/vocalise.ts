@@ -1,8 +1,9 @@
+import { GlideRun, glideSegments, type GlideBreak } from '../glide';
 import type { TargetNote } from '../graph';
 import { freqToMidi, midiToFreq } from '../music';
 import { noteLabel, renderNoteMap, renderVocaliseDetails } from '../progressView';
 import { clampRoot } from '../settings';
-import { playSequence, playTicks, together, type Playback } from '../tone';
+import { playGlide, playSequence, playTicks, together, type Playback } from '../tone';
 import { directionHint, formatNumber, setHint, setProgress, ui } from '../ui';
 import {
   PATTERNS,
@@ -12,6 +13,7 @@ import {
   patternNotes,
   rootRange,
   type NoteResult,
+  type PatternRun,
 } from '../vocalise';
 import {
   addVocaliseAttempt,
@@ -39,11 +41,16 @@ interface Session {
   countdownStart: number;
   singStart: number;
   targets: TargetNote[];
-  run: VocaliseRun;
+  run: PatternRun;
   playback: Playback;
 }
 
 const COUNT_IN_BEATS = 3;
+
+/** The three held notes of a glide there and back. */
+const GLIDE_STEPS = ['Départ', 'Sommet', 'Arrivée'];
+/** Breaks listed in the results; more would not help the singer. */
+const MAX_BREAKS_SHOWN = 3;
 
 /** Vocalise: the app plays a pattern, then the singer echoes it in time. */
 export class VocaliseController implements ExerciseController {
@@ -53,6 +60,8 @@ export class VocaliseController implements ExerciseController {
   private progress = loadVocaliseProgress();
   /** Tile shown in the progress details; follows the root until a tile is clicked. */
   private selected: number | null = null;
+  /** Pitch heard in the current frame, which the target of a glide follows. */
+  private sung: number | null = null;
 
   constructor(ctx: AppContext) {
     this.ctx = ctx;
@@ -88,7 +97,23 @@ export class VocaliseController implements ExerciseController {
     return this.phase === 'listen' || this.phase === 'countdown';
   }
 
+  /** The glide being sung, if any. */
+  private get glide(): GlideRun | null {
+    const run = this.phase === 'singing' ? this.session?.run : null;
+    return run instanceof GlideRun ? run : null;
+  }
+
+  follow(freq: number | null): void {
+    this.sung = freq === null ? null : freqToMidi(freq);
+  }
+
+  cents(freq: number): number | null {
+    const { glide } = this;
+    return glide && (glide.fold(freqToMidi(freq)) - this.target()) * 100;
+  }
+
   target(): number {
+    if (this.glide) return this.glide.targetFor(this.sung);
     const s = this.session;
     if (s && (this.phase === 'singing' || this.phase === 'done')) {
       return s.notes[s.run.currentIndex ?? s.notes.length - 1];
@@ -102,7 +127,7 @@ export class VocaliseController implements ExerciseController {
 
   reference(audio: AudioContext): Playback {
     const { vocaliseRoot, noteDuration } = this.ctx.settings;
-    return playSequence(audio, this.notes(vocaliseRoot).map(midiToFreq), noteDuration);
+    return this.playPattern(audio, this.notes(vocaliseRoot), noteDuration, audio.currentTime);
   }
 
   /** Plays the pattern, counts the singer in, then listens to them sing it. */
@@ -116,24 +141,24 @@ export class VocaliseController implements ExerciseController {
     const d = this.ctx.settings.noteDuration;
     const audioStart = audio.currentTime + 0.15;
     const toPerf = performance.now() / 1000 - audio.currentTime; // audio clock → performance clock
-    const countdownAudio = audioStart + (notes.length + 0.5) * d;
+    const heard = this.targets(notes, d, audioStart + toPerf);
+    const countdownAudio = heard.at(-1)!.end - toPerf + 0.5 * d;
     const singAudio = countdownAudio + COUNT_IN_BEATS * d;
 
-    const melody = playSequence(audio, notes.map(midiToFreq), d, audioStart);
+    const melody = this.playPattern(audio, notes, d, audioStart);
     const ticks = playTicks(
       audio,
       Array.from({ length: COUNT_IN_BEATS }, (_, i) => countdownAudio + i * d),
     );
-    const steps = (start: number) =>
-      notes.map((midi, i) => ({ start: start + i * d, end: start + (i + 1) * d, midi }));
+    const { tolerance } = this.ctx.settings;
 
     this.session = {
       notes,
       noteDuration: d,
       countdownStart: countdownAudio + toPerf,
       singStart: singAudio + toPerf,
-      targets: [...steps(audioStart + toPerf), ...steps(singAudio + toPerf)],
-      run: new VocaliseRun(notes, d, this.ctx.settings.tolerance),
+      targets: [...heard, ...this.targets(notes, d, singAudio + toPerf)],
+      run: this.pattern().glide ? new GlideRun(notes, d, tolerance) : new VocaliseRun(notes, d, tolerance),
       playback: together([melody, ticks]),
     };
     this.ctx.graph.clear();
@@ -222,6 +247,25 @@ export class VocaliseController implements ExerciseController {
     return patternNotes(this.pattern(), root);
   }
 
+  /** What to sing from `start` on, as drawn by the graph: separate steps or a glide. */
+  private targets(notes: number[], d: number, start: number): TargetNote[] {
+    if (this.pattern().glide) return glideSegments(notes, d, start);
+    return notes.map((midi, i) => ({ start: start + i * d, end: start + (i + 1) * d, midi }));
+  }
+
+  private playPattern(audio: AudioContext, notes: number[], d: number, startAt: number): Playback {
+    if (!this.pattern().glide) return playSequence(audio, notes.map(midiToFreq), d, startAt);
+    return playGlide(
+      audio,
+      glideSegments(notes, d, startAt).map(({ start, end, midi, toMidi }) => ({
+        start,
+        end,
+        fromFreq: midiToFreq(midi),
+        toFreq: midiToFreq(toMidi ?? midi),
+      })),
+    );
+  }
+
   private record(s: Session, abandoned: boolean): void {
     const attempt = attemptFromRun(s.run, this.ctx.settings.patternId, this.ctx.settings.vocaliseRoot, abandoned);
     this.progress = addVocaliseAttempt(this.progress, attempt);
@@ -249,6 +293,10 @@ export class VocaliseController implements ExerciseController {
       setHint(`À toi dans ${Math.max(1, Math.ceil((s.singStart - frame.t) / s.noteDuration))}…`);
     }
     if (this.phase !== 'singing') return;
+    if (s.run instanceof GlideRun) {
+      this.renderLiveGlide(s.run, frame);
+      return;
+    }
 
     const i = s.run.currentIndex;
     if (i !== null) {
@@ -263,6 +311,23 @@ export class VocaliseController implements ExerciseController {
     setProgress(s.run.progress, `Note ${Math.min(s.notes.length, (i ?? s.notes.length - 1) + 1)}/${s.notes.length}`);
   }
 
+  private renderLiveGlide(run: GlideRun, frame: Frame): void {
+    const i = run.currentIndex ?? run.notes.length - 1;
+    const note = noteLabel(run.notes[i]);
+    const rising = run.sliding && run.notes[i] > run.notes[i - 1];
+    if (run.sliding) {
+      // The distance to a moving target would only distract.
+      ui.cents.textContent = '';
+      setHint(rising ? `↗ Glisse jusqu’à ${note}, sans couper le son` : `↘ Redescends en glissant jusqu’à ${note}`);
+    } else if (frame.cents === null) {
+      setHint(`${GLIDE_STEPS[i]} : ${note}, chante !`);
+    } else {
+      const [direction, tone] = directionHint(frame.cents, this.ctx.settings.tolerance);
+      setHint(`${GLIDE_STEPS[i]} : ${note} · ${direction}`, tone);
+    }
+    setProgress(run.progress, run.sliding ? (rising ? 'Montée' : 'Descente') : GLIDE_STEPS[i]);
+  }
+
   private renderSettings(busy: boolean): void {
     const { settings } = this.ctx;
     const roots = this.roots();
@@ -274,7 +339,9 @@ export class VocaliseController implements ExerciseController {
     ui.rootUp.disabled = busy || !roots || settings.vocaliseRoot >= roots.high;
     if (!roots) ui.start.disabled = true;
 
-    if (!busy && this.phase !== 'done') setProgress(0, `${this.pattern().intervals.length} notes`);
+    if (!busy && this.phase !== 'done') {
+      setProgress(0, this.pattern().glide ? 'D’un seul souffle' : `${this.pattern().intervals.length} notes`);
+    }
     if (!roots) {
       ui.rootName.textContent = '–';
       ui.patternNotes.textContent = 'Ta tessiture est trop étroite pour ce motif.';
@@ -282,7 +349,10 @@ export class VocaliseController implements ExerciseController {
     }
 
     ui.rootName.textContent = noteLabel(settings.vocaliseRoot);
-    ui.patternNotes.textContent = this.notes(settings.vocaliseRoot).map(noteLabel).join(' – ');
+    const notes = this.notes(settings.vocaliseRoot);
+    ui.patternNotes.textContent = this.pattern().glide
+      ? notes.map((n, i) => (i === 0 ? '' : n > notes[i - 1] ? ' ↗ ' : ' ↘ ') + noteLabel(n)).join('')
+      : notes.map(noteLabel).join(' – ');
     ui.vocaliseNext.textContent =
       settings.vocaliseRoot >= roots.high
         ? `Recommencer depuis ${noteLabel(roots.low)}`
@@ -296,14 +366,39 @@ export class VocaliseController implements ExerciseController {
     const results = s.run.results;
     const reached = results.filter((r) => r.reached).length;
     const plural = reached > 1 ? 's' : '';
+    setProgress(1, `${reached} / ${results.length} notes`);
 
+    if (s.run instanceof GlideRun) {
+      this.renderGlideResult(s.run, reached);
+      return;
+    }
     if (s.run.success) setHint('🎉 Motif réussi, toutes les notes étaient justes !', 'good');
     else setHint(`${reached} note${plural} juste${plural} sur ${results.length}.`, 'off');
     ui.vocaliseResultTitle.textContent = s.run.success
       ? 'Bravo ! Tu peux passer au motif suivant.'
       : 'Réécoute le motif et recommence : repère les notes en orange.';
-    ui.vocaliseNotes.replaceChildren(...results.map(noteChip));
-    setProgress(1, `${reached} / ${results.length} notes`);
+    ui.vocaliseNotes.replaceChildren(...results.map((r) => noteChip(r)));
+  }
+
+  private renderGlideResult(run: GlideRun, reached: number): void {
+    const { results, breaks } = run;
+    if (run.success) {
+      setHint('🎉 Glissando réussi, d’un seul trait !', 'good');
+      ui.vocaliseResultTitle.textContent = 'Bravo ! Tu peux passer au motif suivant.';
+    } else if (reached === results.length) {
+      setHint('Les notes sont justes, mais la voix a cassé en route.', 'off');
+      ui.vocaliseResultTitle.textContent = 'Recommence sur « ou », plus doucement et sans pousser dans l’aigu.';
+    } else {
+      const plural = reached > 1 ? 's' : '';
+      setHint(`${reached} note${plural} juste${plural} sur ${results.length}.`, 'off');
+      ui.vocaliseResultTitle.textContent = 'Réécoute le glissando et recommence : repère les étapes en orange.';
+    }
+
+    const chips = results.map((r, i) => noteChip(r, `${GLIDE_STEPS[i]} `));
+    if (breaks.length > 0) chips.push(...breaks.slice(0, MAX_BREAKS_SHOWN).map(breakChip));
+    // Only praise a smooth glide when the whole of it was heard.
+    else if (results.every((r) => r.meanCents !== null)) chips.push(chip('Son continu ✓', true));
+    ui.vocaliseNotes.replaceChildren(...chips);
   }
 
   private renderProgress(busy: boolean): void {
@@ -333,13 +428,22 @@ export class VocaliseController implements ExerciseController {
   }
 }
 
-function noteChip(result: NoteResult): HTMLLIElement {
-  const chip = document.createElement('li');
-  chip.className = `note-chip ${result.reached ? 'good' : 'off'}`;
+function chip(text: string, good: boolean): HTMLLIElement {
+  const li = document.createElement('li');
+  li.className = `note-chip ${good ? 'good' : 'off'}`;
+  li.textContent = text;
+  return li;
+}
+
+function breakChip({ kind, midi, rising }: GlideBreak): HTMLLIElement {
+  const what = kind === 'gap' ? 'Son coupé' : 'Cassure';
+  return chip(`${what} vers ${noteLabel(midi)}, en ${rising ? 'montant' : 'descendant'}`, false);
+}
+
+function noteChip(result: NoteResult, prefix = ''): HTMLLIElement {
   let detail = '✓';
   if (!result.reached) {
     detail = result.meanCents === null ? 'pas entendue' : result.meanCents > 0 ? '↑ trop haut' : '↓ trop bas';
   }
-  chip.textContent = `${noteLabel(result.midi)} ${detail}`;
-  return chip;
+  return chip(`${prefix}${noteLabel(result.midi)} ${detail}`, result.reached);
 }

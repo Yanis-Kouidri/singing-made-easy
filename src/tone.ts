@@ -42,6 +42,20 @@ export function playMelody(
   );
 }
 
+/** Plays one continuous sound that slides through `segments`, whose times are in seconds on the audio clock. */
+export function playGlide(
+  ctx: AudioContext,
+  segments: { start: number; end: number; fromFreq: number; toFreq: number }[],
+): Playback {
+  const start = segments[0].start;
+  const highest = Math.max(...segments.flatMap((s) => [s.fromFreq, s.toFreq]));
+  const osc = scheduleNote(ctx, highest, start, segments.at(-1)!.end - start, 0.08);
+  osc.frequency.setValueAtTime(segments[0].fromFreq, start);
+  // An exponential ramp in frequency is a steady slide in pitch.
+  for (const s of segments) osc.frequency.exponentialRampToValueAtTime(s.toFreq, s.end);
+  return playbackOf([osc]);
+}
+
 /** Short, soft clicks to count the singer in, one per `times` entry (audio clock). */
 export function playTicks(ctx: AudioContext, times: number[]): Playback {
   return playbackOf(

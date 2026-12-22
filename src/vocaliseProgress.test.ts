@@ -96,6 +96,7 @@ describe('vocaliseStats', () => {
       level: 'new',
       recentSuccessRate: null,
       weakNote: null,
+      brokenGlide: false,
     });
   });
 
@@ -114,6 +115,12 @@ describe('vocaliseStats', () => {
     expect(vocaliseStats(progressWith(failed()), PATTERN, ROOT).level).toBe('learning');
     expect(vocaliseStats(progressWith(failed([flat, flat, ok])), PATTERN, ROOT).level).toBe('difficult');
     expect(vocaliseStats(progressWith(attempt({ outcome: 'abandoned' })), PATTERN, ROOT).level).toBe('difficult');
+  });
+
+  it('never masters a glide whose voice breaks, even with every note reached', () => {
+    const broken = attempt({ outcome: 'failed', patternId: 'glide-fifth', tolerance: 10 });
+    const stats = vocaliseStats(progressWith(broken, broken, broken), 'glide-fifth', ROOT);
+    expect(stats).toMatchObject({ level: 'learning', weakNote: null, brokenGlide: true });
   });
 
   it('reports the recent success rate and abandons', () => {

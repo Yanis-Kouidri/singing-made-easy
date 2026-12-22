@@ -12,6 +12,8 @@ export interface Pattern {
   label: string;
   /** Semitones above the root, in singing order. */
   intervals: number[];
+  /** The voice slides from note to note instead of singing them apart (see glide.ts). */
+  glide?: boolean;
 }
 
 export const PATTERNS: Pattern[] = [
@@ -19,6 +21,7 @@ export const PATTERNS: Pattern[] = [
   { id: 'three', label: 'Trois notes conjointes (5 notes)', intervals: [0, 2, 4, 2, 0] },
   { id: 'five', label: 'Gamme de cinq notes (9 notes)', intervals: [0, 2, 4, 5, 7, 5, 4, 2, 0] },
   { id: 'arpeggio', label: 'Arpège majeur (5 notes)', intervals: [0, 4, 7, 4, 0] },
+  { id: 'glide-fifth', label: 'Glissando à la quinte, aller-retour', intervals: [0, 7, 0], glide: true },
 ];
 
 /** Note durations offered, in seconds. */
@@ -58,8 +61,24 @@ export interface NoteResult {
   reached: boolean;
 }
 
+/** One sung pass of a pattern being scored, whether its notes are sung apart or in a glide. */
+export interface PatternRun {
+  readonly notes: number[];
+  readonly noteDuration: number;
+  readonly toleranceCents: number;
+  /** Seconds during which a note was being sung. */
+  readonly voicedTime: number;
+  update(elapsed: number, dt: number, midi: number | null): void;
+  /** Index of the note the singer should be singing now, or null outside the pattern. */
+  readonly currentIndex: number | null;
+  readonly progress: number;
+  readonly finished: boolean;
+  readonly results: NoteResult[];
+  readonly success: boolean;
+}
+
 /** Scores one sung pass of a pattern, note by note. */
-export class VocaliseRun {
+export class VocaliseRun implements PatternRun {
   readonly notes: number[];
   readonly noteDuration: number;
   readonly toleranceCents: number;

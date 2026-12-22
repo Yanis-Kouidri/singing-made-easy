@@ -5,6 +5,8 @@ export interface TargetNote {
   start: number;
   end: number;
   midi: number;
+  /** In a glide, the note reached at `end`; its segments are drawn joined together. */
+  toMidi?: number;
 }
 
 interface Point {
@@ -114,14 +116,19 @@ export class PitchGraph {
     for (const n of shown) {
       const x0 = Math.max(LABEL_WIDTH, x(n.start));
       // A small gap keeps repeated notes apart.
-      const x1 = Math.min(w, x(n.end) - 2);
-      ctx.fillStyle = colors.band;
-      ctx.fillRect(x0, y(n.midi + band), x1 - x0, y(n.midi - band) - y(n.midi + band));
+      const x1 = Math.min(w, x(n.end) - (n.toMidi === undefined ? 2 : 0));
+      const slope = ((n.toMidi ?? n.midi) - n.midi) / (x(n.end) - x(n.start));
+      const midiAt = (px: number) => (slope === 0 ? n.midi : n.midi + slope * (px - x(n.start)));
+      // Slides are not judged against the line, so they have no band.
+      if (slope === 0) {
+        ctx.fillStyle = colors.band;
+        ctx.fillRect(x0, y(n.midi + band), x1 - x0, y(n.midi - band) - y(n.midi + band));
+      }
       ctx.strokeStyle = colors.target;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(x0, y(n.midi));
-      ctx.lineTo(x1, y(n.midi));
+      ctx.moveTo(x0, y(midiAt(x0)));
+      ctx.lineTo(x1, y(midiAt(x1)));
       ctx.stroke();
     }
 

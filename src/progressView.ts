@@ -75,9 +75,11 @@ export function renderVocaliseDetails(container: HTMLElement, stats: VocaliseSta
     [
       'Note à travailler',
       weak === null
-        ? stats.attempts > 0
-          ? 'Aucune'
-          : '–'
+        ? stats.brokenGlide
+          ? 'Aucune, mais la voix a cassé en glissant'
+          : stats.attempts > 0
+            ? 'Aucune'
+            : '–'
         : `${noteLabel(notes[weak.index])} (${ordinal(weak.index + 1)} note)` +
           (weak.tendency && weak.tendency !== 'centered' ? `, ${TENDENCY_LABELS[weak.tendency]}` : ''),
     ],

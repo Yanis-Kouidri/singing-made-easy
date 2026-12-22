@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { singGlide } from './singGlide';
 
 // The fake microphone sings a steady G2 (MIDI 43), the bass range's lowest note.
 
@@ -93,4 +94,14 @@ test('"Motif suivant" starts a semitone higher', async ({ page }) => {
   await next.click();
   await expect(page.locator('#root-name')).toHaveText('Sol♯2');
   await expect(page.locator('#start')).toHaveText('Arrêter');
+});
+
+test('a glide that stays on its first note is told the top is too low', async ({ page }) => {
+  await singGlide(page);
+  await expect(page.locator('.note-chip')).toHaveText([
+    'Départ Sol2 ✓',
+    'Sommet Ré3 ↓ trop bas',
+    'Arrivée Sol2 ✓',
+    'Son continu ✓',
+  ]);
 });

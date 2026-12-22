@@ -59,6 +59,8 @@ export interface ExerciseController {
   target(): number;
   /** Called with each sung frequency before the frame is built, e.g. to follow the voice. */
   follow?(freq: number | null): void;
+  /** Distance to the target in cents, when the exercise folds octaves its own way; null for the default. */
+  cents?(freq: number): number | null;
   /** Cents counted as in tune; defaults to the tolerance setting. */
   tolerance?(): number;
   canPlayReference(): boolean;
