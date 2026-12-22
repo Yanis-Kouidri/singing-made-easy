@@ -2,7 +2,7 @@ import { HoldExercise } from '../exercise';
 import { midiToFreq, noteName } from '../music';
 import { addAttempt, attemptFromExercise, loadProgress, noteStats, saveProgress, type Outcome } from '../progress';
 import { renderNoteDetails, renderNoteMap } from '../progressView';
-import { playNote } from '../tone';
+import { playNote, type Playback } from '../tone';
 import { directionHint, formatNumber, setHint, setProgress, ui } from '../ui';
 import { clampToRange, randomNote } from '../voices';
 import { MIN_VOICED_SECONDS_TO_RECORD, type AppContext, type ExerciseController, type Frame } from './types';
@@ -55,17 +55,16 @@ export class HoldController implements ExerciseController {
     return true;
   }
 
-  reference(audio: AudioContext): Promise<void> {
+  reference(audio: AudioContext): Playback {
     return playNote(audio, midiToFreq(this.target()));
   }
 
   async start(): Promise<void> {
-    if (!(await this.ctx.ensureAudio(true))) return;
+    if (!(await this.ctx.prepareRun())) return;
     this.exercise = new HoldExercise(this.ctx.settings.tolerance, this.ctx.settings.goal);
     this.ctx.graph.clear();
     this.setPhase('reference');
-    await this.ctx.playReference();
-    if (this.phase === 'reference') this.setPhase('singing');
+    if (await this.ctx.playReference()) this.setPhase('singing');
   }
 
   stop(): void {
@@ -112,6 +111,7 @@ export class HoldController implements ExerciseController {
 
   /** Changes the note to sing, always within the selected voice range. */
   setTarget(midi: number): void {
+    this.ctx.stopReference();
     this.ctx.settings.targetMidi = clampToRange(this.ctx.range(), midi);
     this.selected = null; // the details follow the new target
     this.ctx.saveSettings();

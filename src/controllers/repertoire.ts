@@ -16,7 +16,7 @@ import {
   type Transposition,
 } from '../repertoire';
 import { SONGS, songById } from '../songs';
-import { playMelody, playNote, playTicks, type Playback } from '../tone';
+import { playMelody, playNote, playTicks, together, type Playback } from '../tone';
 import { directionHint, setHint, setProgress, ui } from '../ui';
 import type { AppContext, ExerciseController, Frame, GraphSetup } from './types';
 
@@ -44,8 +44,6 @@ export class RepertoireController implements ExerciseController {
   private phase: Phase = 'idle';
   private step: StepRun | null = null;
   private timed: Timed | null = null;
-  /** The whole song being played to the singer, if any. */
-  private listening: (Playback & { done: () => void }) | null = null;
   /** Note highlighted in the lyrics, to redraw them only when it changes. */
   private shownIndex = -1;
 
@@ -103,46 +101,28 @@ export class RepertoireController implements ExerciseController {
     return !this.busy || (this.phase === 'singing' && !this.rhythm);
   }
 
+  /** The whole song can be cut short, not the single notes played during a run. */
   canStopReference(): boolean {
-    return this.listening !== null;
-  }
-
-  stopReference(): void {
-    this.listening?.stop();
-    this.listening?.done();
-    this.listening = null;
+    return !this.busy;
   }
 
   referenceLabel(): string {
-    if (this.listening) return '⏹ Arrêter l’écoute';
+    if (this.ctx.referencePlaying && !this.busy) return '⏹ Arrêter l’écoute';
     return this.phase === 'singing' && !this.rhythm ? '🔊 Réentendre la note' : '🔊 Écouter la chanson';
   }
 
   /** While singing step by step, the note to sing; otherwise the whole song. */
-  async reference(audio: AudioContext): Promise<void> {
-    if (this.busy) {
-      await playNote(audio, midiToFreq(this.target()), 1.2);
-      return;
-    }
+  reference(audio: AudioContext): Playback {
+    if (this.busy) return playNote(audio, midiToFreq(this.target()), 1.2);
     const notes = this.transposition().notes;
     const beat = this.rhythm ? 60 / this.ctx.settings.songTempo : LISTEN_BEAT_SECONDS;
-    const melody = playMelody(audio, this.melody(notes, beat));
-    const seconds = notes.reduce((sum, n) => sum + n.beats * beat, 0);
-    // Resolves at the end of the song, or as soon as it is cut short.
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, seconds * 1000 + 100);
-      this.listening = { stop: () => melody.stop(), done: () => (clearTimeout(timer), resolve()) };
-      this.ctx.render(); // The listen button becomes a stop button.
-    });
-    this.listening = null;
+    return playMelody(audio, this.melody(notes, beat));
   }
 
   async start(): Promise<void> {
-    this.stopAll();
-    const audio = await this.ctx.ensureAudio(true);
+    const audio = await this.ctx.prepareRun();
     if (!audio) return;
-    // Let the cut-short song release the "reference playing" flag first.
-    await new Promise((resolve) => setTimeout(resolve));
+    this.stopAll();
     this.ctx.graph.clear();
     if (this.rhythm) this.startTimed(audio);
     else await this.startStep();
@@ -151,8 +131,7 @@ export class RepertoireController implements ExerciseController {
   /** Plays the first note, then waits for the singer note by note. */
   private async startStep(): Promise<void> {
     this.setPhase('reference');
-    await this.ctx.playReference();
-    if (this.phase !== 'reference') return;
+    if (!(await this.ctx.playReference())) return;
     this.step = new StepRun(this.transposition().notes, this.ctx.settings.tolerance, performance.now() / 1000);
     this.setPhase('singing');
   }
@@ -179,7 +158,7 @@ export class RepertoireController implements ExerciseController {
     this.timed = {
       run: new TimedRun(notes, beat, settings.tolerance, singAt + toPerf),
       countdownStart: countAt + toPerf,
-      playback: { stop: () => playbacks.forEach((p) => p.stop()) },
+      playback: together(playbacks),
     };
     this.setPhase('intro');
   }
@@ -193,7 +172,6 @@ export class RepertoireController implements ExerciseController {
   }
 
   private stopAll(): void {
-    this.stopReference();
     this.timed?.playback.stop();
     this.timed = null;
     this.step = null;
@@ -248,6 +226,7 @@ export class RepertoireController implements ExerciseController {
   }
 
   private changed(): void {
+    this.ctx.stopReference(); // it plays the previous song, key or tempo
     this.ctx.saveSettings();
     if (this.phase === 'done') this.stopAll();
     this.ctx.render();

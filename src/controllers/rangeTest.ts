@@ -6,8 +6,8 @@ import type { AppContext, Frame } from './types';
 
 type Phase = 'idle' | 'low' | 'high';
 
-/** Readings needed for each note: ≈ 1.5 s of voice at 60 frames/s. */
-const TEST_SAMPLES = 90;
+/** Seconds of voice needed for each note. */
+const TEST_SECONDS = 1.5;
 
 /**
  * Vocal range test: the singer holds their lowest comfortable note, then
@@ -17,6 +17,8 @@ export class RangeTestController {
   private readonly ctx: AppContext;
   private phase: Phase = 'idle';
   private samples: number[] = [];
+  /** Seconds of voice heard on the current note. */
+  private voicedTime = 0;
   private low = 0;
   private ignoreUntil = 0;
 
@@ -29,8 +31,9 @@ export class RangeTestController {
   }
 
   async start(): Promise<void> {
-    if (!(await this.ctx.ensureAudio(true))) return;
+    if (!(await this.ctx.prepareRun())) return;
     this.samples = [];
+    this.voicedTime = 0;
     this.ctx.graph.clear();
     this.setPhase('low');
   }
@@ -46,11 +49,13 @@ export class RangeTestController {
     if (this.phase === 'high' && midi < this.low + 3) return;
 
     this.samples.push(midi);
-    if (this.samples.length < TEST_SAMPLES) return;
+    this.voicedTime += frame.dt;
+    if (this.voicedTime < TEST_SECONDS) return;
 
     if (this.phase === 'low') {
       this.low = median(this.samples);
       this.samples = [];
+      this.voicedTime = 0;
       this.ignoreUntil = frame.t + 1; // give the singer time to take a breath
       this.setPhase('high');
     } else {
@@ -69,7 +74,7 @@ export class RangeTestController {
 
   renderLive(): void {
     if (!this.busy) return;
-    setProgress(this.samples.length / TEST_SAMPLES, this.phase === 'low' ? 'Étape 1/2' : 'Étape 2/2');
+    setProgress(this.voicedTime / TEST_SECONDS, this.phase === 'low' ? 'Étape 1/2' : 'Étape 2/2');
   }
 
   private finish(lowMidi: number, highMidi: number): void {

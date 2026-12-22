@@ -1,4 +1,5 @@
 import { FREE_TOLERANCE, NoteFollower, describePitch, gaugePosition } from '../freeSinging';
+import type { Playback } from '../tone';
 import { setHint, ui } from '../ui';
 import type { AppContext, ExerciseController, Frame, GraphSetup } from './types';
 
@@ -38,12 +39,12 @@ export class FreeController implements ExerciseController {
     return false;
   }
 
-  reference(): Promise<void> {
-    return Promise.resolve();
+  reference(): Playback {
+    return { stop() {}, ended: Promise.resolve() };
   }
 
   async start(): Promise<void> {
-    if (!(await this.ctx.ensureAudio(true))) return;
+    if (!(await this.ctx.prepareRun())) return;
     this.follower.note = null;
     this.ctx.graph.clear();
     this.running = true;

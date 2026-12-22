@@ -2,7 +2,7 @@ import type { TargetNote } from '../graph';
 import { freqToMidi, midiToFreq } from '../music';
 import { noteLabel, renderNoteMap, renderVocaliseDetails } from '../progressView';
 import { clampRoot } from '../settings';
-import { playSequence, playTicks, type Playback } from '../tone';
+import { playSequence, playTicks, together, type Playback } from '../tone';
 import { directionHint, formatNumber, setHint, setProgress, ui } from '../ui';
 import {
   PATTERNS,
@@ -66,8 +66,10 @@ export class VocaliseController implements ExerciseController {
       this.setRoot(settings.vocaliseRoot);
     });
     ui.tempo.addEventListener('change', () => {
+      ctx.stopReference();
       settings.noteDuration = Number(ui.tempo.value);
       ctx.saveSettings();
+      ctx.render();
     });
     ui.rootDown.addEventListener('click', () => this.setRoot(settings.vocaliseRoot - 1));
     ui.rootUp.addEventListener('click', () => this.setRoot(settings.vocaliseRoot + 1));
@@ -98,17 +100,15 @@ export class VocaliseController implements ExerciseController {
     return !this.busy && this.roots() !== null;
   }
 
-  async reference(audio: AudioContext): Promise<void> {
-    const notes = this.notes(this.ctx.settings.vocaliseRoot);
-    const d = this.ctx.settings.noteDuration;
-    playSequence(audio, notes.map(midiToFreq), d);
-    await new Promise((resolve) => setTimeout(resolve, notes.length * d * 1000));
+  reference(audio: AudioContext): Playback {
+    const { vocaliseRoot, noteDuration } = this.ctx.settings;
+    return playSequence(audio, this.notes(vocaliseRoot).map(midiToFreq), noteDuration);
   }
 
   /** Plays the pattern, counts the singer in, then listens to them sing it. */
   async start(): Promise<void> {
     if (!this.roots()) return;
-    const audio = await this.ctx.ensureAudio(true);
+    const audio = await this.ctx.prepareRun();
     if (!audio) return;
     this.session?.playback.stop();
 
@@ -134,12 +134,7 @@ export class VocaliseController implements ExerciseController {
       singStart: singAudio + toPerf,
       targets: [...steps(audioStart + toPerf), ...steps(singAudio + toPerf)],
       run: new VocaliseRun(notes, d, this.ctx.settings.tolerance),
-      playback: {
-        stop() {
-          melody.stop();
-          ticks.stop();
-        },
-      },
+      playback: together([melody, ticks]),
     };
     this.ctx.graph.clear();
     this.setPhase('listen');
@@ -199,6 +194,7 @@ export class VocaliseController implements ExerciseController {
 
   /** Changes the starting note, keeping the whole pattern in range. */
   private setRoot(root: number): void {
+    this.ctx.stopReference();
     this.ctx.settings.vocaliseRoot = clampRoot(this.ctx.settings, root);
     this.selected = null;
     this.ctx.saveSettings();

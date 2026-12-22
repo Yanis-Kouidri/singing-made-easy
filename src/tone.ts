@@ -1,18 +1,16 @@
 /** Something scheduled on the audio clock that can be cut short. */
 export interface Playback {
   stop(): void;
+  /** Resolves when the sound is over, or as soon as it is cut short. */
+  readonly ended: Promise<void>;
 }
 
 /**
  * Plays a reference note with a soft timbre (filtered triangle wave),
  * more pleasant and easier to imitate than a pure sine wave.
- * The promise resolves when the note has finished.
  */
-export function playNote(ctx: AudioContext, freq: number, duration = 1.6): Promise<void> {
-  const osc = scheduleNote(ctx, freq, ctx.currentTime, duration, 0.35);
-  return new Promise((resolve) => {
-    osc.onended = () => resolve();
-  });
+export function playNote(ctx: AudioContext, freq: number, duration = 1.6): Playback {
+  return playbackOf([scheduleNote(ctx, freq, ctx.currentTime, duration, 0.35)]);
 }
 
 /**
@@ -25,7 +23,7 @@ export function playSequence(
   noteDuration: number,
   startAt = ctx.currentTime,
 ): Playback {
-  return stopAll(freqs.map((freq, i) => scheduleNote(ctx, freq, startAt + i * noteDuration, noteDuration, 0.08)));
+  return playbackOf(freqs.map((freq, i) => scheduleNote(ctx, freq, startAt + i * noteDuration, noteDuration, 0.08)));
 }
 
 /** Plays a melody whose notes have their own lengths in seconds, from `startAt` on the audio clock. */
@@ -35,7 +33,7 @@ export function playMelody(
   startAt = ctx.currentTime + 0.05,
 ): Playback {
   let t = startAt;
-  return stopAll(
+  return playbackOf(
     notes.map(({ freq, seconds }) => {
       const osc = scheduleNote(ctx, freq, t, seconds, 0.08);
       t += seconds;
@@ -46,7 +44,7 @@ export function playMelody(
 
 /** Short, soft clicks to count the singer in, one per `times` entry (audio clock). */
 export function playTicks(ctx: AudioContext, times: number[]): Playback {
-  return stopAll(
+  return playbackOf(
     times.map((t) => {
       const osc = ctx.createOscillator();
       osc.frequency.value = 1500;
@@ -92,9 +90,29 @@ function scheduleNote(
   return osc;
 }
 
-function stopAll(oscillators: OscillatorNode[]): Playback {
+/** Several playbacks handled as one. */
+export function together(playbacks: Playback[]): Playback {
   return {
+    ended: Promise.all(playbacks.map((p) => p.ended)).then(() => {}),
     stop() {
+      for (const p of playbacks) p.stop();
+    },
+  };
+}
+
+/** Oscillators handled as one sound; the last of the list must be the last to end. */
+function playbackOf(oscillators: OscillatorNode[]): Playback {
+  let finish = () => {};
+  const ended = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const last = oscillators.at(-1);
+  if (last) last.onended = finish;
+  else finish();
+  return {
+    ended,
+    stop() {
+      finish();
       for (const osc of oscillators) {
         try {
           osc.stop();

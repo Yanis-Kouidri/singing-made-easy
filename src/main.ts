@@ -9,6 +9,7 @@ import { PitchGraph } from './graph';
 import { centsFromTarget, freqToMidi, noteName } from './music';
 import { PitchTracker } from './pitch';
 import { CUSTOM, loadSettings, rangeFor, saveSettings, type Exercise } from './settings';
+import type { Playback } from './tone';
 import { setHint, ui } from './ui';
 import { versionInfo } from './version';
 import { VOICE_TYPES, formatRange } from './voices';
@@ -22,8 +23,21 @@ const settings = loadSettings();
 const graph = new PitchGraph(ui.graph);
 let audioCtx: AudioContext | null = null;
 let tracker: PitchTracker | null = null;
-let referencePlaying = false;
+/** The microphone being opened, e.g. during the permission prompt. */
+let micOpening: Promise<void> | null = null;
+let micTimer: number | undefined;
+/** The reference sound playing now, if any. */
+let reference: Playback | null = null;
+/** Changes when sounds are cut: whatever was waiting on audio must then give up. */
+let audioTurn = 0;
+let loopId = 0;
 let lastFrame = 0;
+
+/**
+ * How long the microphone stays open after a finished run. Runs often follow
+ * one another, and reopening it makes Bluetooth headsets cut the sound.
+ */
+const MIC_IDLE_MS = 30_000;
 
 const ctx: AppContext = {
   settings,
@@ -31,10 +45,11 @@ const ctx: AppContext = {
   range: () => rangeFor(settings),
   graph,
   render,
-  ensureAudio,
+  prepareRun,
   playReference,
+  stopReference,
   get referencePlaying() {
-    return referencePlaying;
+    return reference !== null;
   },
 };
 
@@ -54,43 +69,99 @@ const currentTolerance = () => (rangeTest.busy ? settings.tolerance : (active().
 
 // ---------- Audio ----------
 
-async function ensureAudio(withMic: boolean): Promise<AudioContext | null> {
+async function openAudio(): Promise<AudioContext> {
   audioCtx ??= new AudioContext();
   if (audioCtx.state === 'suspended') await audioCtx.resume();
-  if (!withMic || tracker) return audioCtx;
+  return audioCtx;
+}
+
+async function prepareRun(): Promise<AudioContext | null> {
+  stopReference();
+  render();
+  const turn = audioTurn;
   try {
-    tracker = await PitchTracker.create(audioCtx);
-    lastFrame = performance.now();
-    requestAnimationFrame(loop);
-    return audioCtx;
+    const audio = await openAudio();
+    await openMic(audio);
+    if (turn === audioTurn) return audio;
+    scheduleMicRelease(); // the run was given up during the permission prompt
   } catch (err) {
     console.error(err);
-    setHint("Impossible d'accéder au micro. Autorise-le dans ton navigateur puis réessaie.", 'warn');
-    return null;
+    if (turn === audioTurn) {
+      setHint("Impossible d'accéder au micro. Autorise-le dans ton navigateur puis réessaie.", 'warn');
+    }
+  }
+  return null;
+}
+
+/** Opens the microphone once, however many callers are waiting for it. */
+async function openMic(audio: AudioContext): Promise<void> {
+  if (tracker) return;
+  micOpening ??= PitchTracker.create(audio)
+    .then((opened) => {
+      tracker = opened;
+      lastFrame = performance.now();
+      loopId = requestAnimationFrame(loop);
+    })
+    .finally(() => {
+      micOpening = null;
+    });
+  await micOpening;
+}
+
+function releaseMic(): void {
+  clearTimeout(micTimer);
+  micTimer = undefined;
+  cancelAnimationFrame(loopId);
+  tracker?.stop();
+  tracker = null;
+  ui.micBar.style.width = '0%';
+  clearSungNote();
+}
+
+/** Keeps the microphone open during a run, and for a short while after it. */
+function scheduleMicRelease(): void {
+  if (isBusy() || !tracker) {
+    clearTimeout(micTimer);
+    micTimer = undefined;
+  } else {
+    micTimer ??= setTimeout(releaseMic, MIC_IDLE_MS);
   }
 }
 
-async function playReference(): Promise<void> {
-  const audio = await ensureAudio(false);
-  if (!audio) return;
-  referencePlaying = true;
+async function playReference(): Promise<boolean> {
+  stopReference();
+  const turn = audioTurn;
+  const audio = await openAudio();
+  if (turn !== audioTurn) return false;
+  reference = active().reference(audio);
   render();
-  await active().reference(audio);
-  referencePlaying = false;
+  await reference.ended;
+  if (turn !== audioTurn) return false;
+  reference = null;
   render();
+  return true;
+}
+
+function stopReference(): void {
+  audioTurn++;
+  reference?.stop();
+  reference = null;
 }
 
 // ---------- Flow ----------
 
 function stopAll(): void {
+  stopReference();
   if (rangeTest.busy) rangeTest.stop();
   else active().stop();
+  releaseMic();
   render();
   setHint('Arrêté. Clique sur « Commencer » quand tu es prêt.');
 }
 
 function setExercise(next: Exercise): void {
   if (isBusy() || settings.exercise === next) return;
+  stopReference();
   active().reset();
   settings.exercise = next;
   saveSettings(settings);
@@ -109,7 +180,7 @@ function loop(now: number): void {
   const { freq, levelDb } = tracker.read();
   const controller = active();
   // The microphone may pick up the reference: ignore it while it plays.
-  const heard = referencePlaying || controller.muted ? null : freq;
+  const heard = reference || controller.muted ? null : freq;
   if (!rangeTest.busy) controller.follow?.(heard);
   const target = currentTarget();
   const frame: Frame = {
@@ -128,7 +199,7 @@ function loop(now: number): void {
   graph.draw(frame.t, tolerance);
   renderLive(frame, target, levelDb);
 
-  requestAnimationFrame(loop);
+  loopId = requestAnimationFrame(loop);
 }
 
 // ---------- Rendering ----------
@@ -175,8 +246,8 @@ function render(): void {
   ui.progressCard.hidden = free || repertoire;
 
   ui.listen.textContent = active().referenceLabel?.() ?? (vocalise ? '🔊 Écouter le motif' : '🔊 Écouter la note');
-  const stoppable = referencePlaying && !!active().canStopReference?.();
-  ui.listen.disabled = (referencePlaying && !stoppable) || rangeTest.busy || !active().canPlayReference();
+  const stoppable = reference !== null && !!active().canStopReference?.();
+  ui.listen.disabled = (reference !== null && !stoppable) || rangeTest.busy || !active().canPlayReference();
   ui.start.textContent = busy ? 'Arrêter' : 'Commencer';
   ui.start.classList.toggle('danger', busy);
   ui.start.disabled = false;
@@ -189,6 +260,9 @@ function render(): void {
   active().render(busy);
   rangeTest.render();
   syncGraph();
+  // Without the microphone, the loop no longer redraws the graph.
+  if (!tracker && lastFrame > 0) graph.draw(performance.now() / 1000, currentTolerance());
+  scheduleMicRelease();
 }
 
 function renderVoiceOptions(): void {
@@ -217,9 +291,7 @@ function renderLive(frame: Frame, target: number, levelDb: number): void {
 
   const testing = rangeTest.busy;
   if (frame.freq === null || frame.cents === null) {
-    ui.sungNote.textContent = '–';
-    ui.cents.textContent = '';
-    ui.cents.className = 'cents';
+    clearSungNote();
   } else {
     // Free singing names the followed note, which agrees with the hint and the cents.
     const sung = noteName(!testing && settings.exercise === 'free' ? target : freqToMidi(frame.freq));
@@ -237,6 +309,12 @@ function renderLive(frame: Frame, target: number, levelDb: number): void {
   else active().renderLive(frame);
 }
 
+function clearSungNote(): void {
+  ui.sungNote.textContent = '–';
+  ui.cents.textContent = '';
+  ui.cents.className = 'cents';
+}
+
 // ---------- Events ----------
 
 ui.tabHold.addEventListener('click', () => setExercise('hold'));
@@ -244,6 +322,7 @@ ui.tabVocalise.addEventListener('click', () => setExercise('vocalise'));
 ui.tabFree.addEventListener('click', () => setExercise('free'));
 ui.tabRepertoire.addEventListener('click', () => setExercise('repertoire'));
 ui.voice.addEventListener('change', () => {
+  stopReference();
   settings.voice = ui.voice.value;
   for (const controller of Object.values(exercises)) controller.onVoiceChange();
   saveSettings(settings);
@@ -262,8 +341,12 @@ ui.start.addEventListener('click', () => {
   else void active().start();
 });
 ui.listen.addEventListener('click', () => {
-  if (referencePlaying && active().canStopReference?.()) active().stopReference?.();
-  else void playReference();
+  if (reference && active().canStopReference?.()) {
+    stopReference();
+    render();
+  } else {
+    void playReference();
+  }
 });
 ui.noteMap.addEventListener('click', (event) => {
   const tile = (event.target as HTMLElement).closest<HTMLElement>('.note-tile');

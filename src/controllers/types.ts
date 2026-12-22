@@ -1,5 +1,6 @@
 import type { GraphView, PitchGraph, TargetNote } from '../graph';
 import type { Settings } from '../settings';
+import type { Playback } from '../tone';
 import type { Range } from '../voices';
 
 /** What the app shares with each controller. */
@@ -10,10 +11,19 @@ export interface AppContext {
   readonly graph: PitchGraph;
   /** Re-renders the whole UI. */
   render(): void;
-  /** Resolves to the audio context once audio (and the microphone, if asked) is ready. */
-  ensureAudio(withMic: boolean): Promise<AudioContext | null>;
-  /** Plays the active exercise's reference (note or pattern) and waits for it to end. */
-  playReference(): Promise<void>;
+  /**
+   * Silences the app and opens the microphone for a new run. Resolves to null
+   * when the run must not start: no microphone, or the singer has done
+   * something else in the meantime (e.g. during the permission prompt).
+   */
+  prepareRun(): Promise<AudioContext | null>;
+  /**
+   * Plays the active exercise's reference (note or pattern), replacing the one
+   * playing. Resolves to true once it is over, or false if it was cut short.
+   */
+  playReference(): Promise<boolean>;
+  /** Cuts the reference short, if one is playing. Does not render. */
+  stopReference(): void;
   /** True while a reference plays: the microphone may pick it up. */
   readonly referencePlaying: boolean;
 }
@@ -54,12 +64,10 @@ export interface ExerciseController {
   canPlayReference(): boolean;
   /** The reference playing now can be cut short with the "listen" button. */
   canStopReference?(): boolean;
-  /** Cuts the reference short; the next one starts from the beginning. */
-  stopReference?(): void;
   /** Text of the "listen" button, when the exercise names its reference itself. */
   referenceLabel?(): string;
-  /** Plays the reference sound; resolves when it has finished. */
-  reference(audio: AudioContext): Promise<void>;
+  /** Starts playing the reference sound. */
+  reference(audio: AudioContext): Playback;
   start(): Promise<void>;
   /** Stops the run, recording it as abandoned if the singer sang enough. */
   stop(): void;
